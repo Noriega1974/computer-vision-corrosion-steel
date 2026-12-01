@@ -131,7 +131,7 @@ export default function AppLayout() {
             letterSpacing: '0.04em',
             textAlign: 'center',
           }}>
-            Modo demostración: solo lectura.
+            Modo demostración: solo lectura. Datos de ejemplo de una corrida de laboratorio ya terminada (4 láminas, 17 días), por eso no hay mediciones recientes.
           </div>
         )}
 
