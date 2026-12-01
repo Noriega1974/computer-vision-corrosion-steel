@@ -39,12 +39,8 @@
      Used for the blurred background
      ───────────────────────────────────────────────────────────── */
 
-  /* 2026-08-17: --ambient-blue estaba en rgba(156,54,16,...), el RGB del hex
-     #9C3610 huerfano de la primera iteracion de marca (mismo bug que ya se
-     encontro en las variables del sidebar activo). Rebasado al RGB de
-     --accent-amber actual. --ambient-cyan rebasado al RGB exacto de
-     Oxido-Glow (--accent-cyan). --ambient-sky es un color de variedad
-     visual, no deriva de ningun token de marca -- se deja como esta. */
+  /* Ambient RGB values follow --accent-amber and --accent-cyan.
+     --ambient-sky is decorative and not tied to a brand token. */
   --ambient-blue: rgba(193, 70, 11, 0.10);
   --ambient-cyan: rgba(247, 182, 129, 0.12);
   --ambient-sky: rgba(232, 138, 110, 0.10);
@@ -66,47 +62,20 @@
      ACCENTS
      ───────────────────────────────────────────────────────────── */
 
-  /* Identidad de marca (2026): naranja oscuro + rosa-durazno suave, en vez
-     del azul/celeste heredado del proyecto con CorpoAcero. Los NOMBRES de
-     las variables quedan igual — evita tocar 55+ sitios que las referencian
-     por --accent-amber/--accent-blue — solo cambia el valor.
-
-     El naranja de marca (matiz ~18°, rojizo) se eligio deliberadamente mas
-     corrido hacia el rojo que --accent-orange (matiz ~38°, amarillento) y
-     que "Corrosion Moderada" en statusUtils.js (matiz ~20°, mas claro). Ese
-     naranja YA es semantico en la app: area corroida,
-     niveles de severidad. Si la marca usara el mismo tono, un boton
-     cualquiera se confundiria a simple vista con un aviso de corrosion.
-     accent-orange y los colores de severidad NO se tocan.
-
-     Primer intento (#9C3610) leia como marron, no naranja: 81% de saturacion
-     a 34% de luminosidad cae en territorio "ladrillo apagado". Saturacion al
-     100% (como Reddit #FF4500 o Brave #FB542B, las referencias pedidas) es
-     lo que separa "naranja vivido" de "marron" — el problema nunca fue la
-     luminosidad sola. Esas referencias literales fallan AA como texto chico
-     (~3.1-3.4:1 contra este fondo: ninguna marca citada usa su naranja de
-     marca para texto de 12px sobre blanco, lo usan en logos/botones con
-     texto blanco encima). #B83700 es el mas vivido que sigue pasando AA
-     aca: 100% saturacion, mismo matiz que Reddit (~18° vs ~16°).
-
-     Contraste verificado (WCAG): #B83700 da 5.3:1 contra --bg-page y 5.9:1
-     contra blanco — pasa AA. #A84A38 da 5.1:1 y 5.7:1 — pasa AA.
-
-     2026-08-17: paleta de marca "PixelRust" (logo aportado por el usuario).
-     --accent-amber pasa a ser el matiz de Oxido Primario (#F0570E, hue
-     ~19.4°, 89% saturacion) de esa paleta, oscurecido al minimo que sigue
-     pasando AA -- exactamente el mismo metodo que ya se uso para #B83700:
-     se preserva hue y saturacion, solo baja la luminosidad hasta el piso de
-     4.5:1. #C1460B da 4.56:1 contra --bg-page y 5.06:1 contra blanco.
-     --accent-amber-dim usa Oxido-Dim (#904521) de la misma paleta, que ya
-     pasa AA sin ajustar (6.2:1 / 6.9:1). --accent-cyan pasa a Oxido-Glow
-     (#F7B681), el tono claro de la misma paleta -- casi identico al #FFB58A
-     que tenia antes, ahora es el hex exacto del logo. */
+  /* Brand accent: dark orange. Variable names are kept from the earlier
+     palette (--accent-amber / --accent-blue); only the values changed.
+     The brand hue (~18deg) is deliberately redder than --accent-orange and
+     the "moderate corrosion" severity color, so a button is never mistaken
+     for a corrosion warning. Those semantic colors stay untouched.
+     --accent-amber is the brand orange darkened to the minimum that passes
+     WCAG AA as small text (#C1460B: 4.56:1 on --bg-page, 5.06:1 on white).
+     --accent-amber-dim (#904521) passes AA unchanged. --accent-cyan is the
+     light brand tone (#F7B681). */
   --accent-amber: #C1460B;
   --accent-amber-dim: #904521;
 
-  /* Texto de cada nivel de corrosión (ver nivelColorTexto en statusUtils.js):
-     >= 4,5:1 sobre blanco (verde 5,0, ámbar 5,0, naranja 5,2, rojo 6,5). */
+  /* Text color per corrosion level (see nivelColorTexto in statusUtils.js):
+     >= 4.5:1 on white (green 5.0, amber 5.0, orange 5.2, red 6.5). */
   --nivel-0-texto: #15803d;
   --nivel-1-texto: #b45309;
   --nivel-2-texto: #c2410c;
@@ -115,18 +84,13 @@
   --accent-blue: #A84A38;
   --accent-cyan: #F7B681;
 
-  /* Gradiente de marca "PixelRust", tal cual lo da el logo:
-     linear-135deg, centro #FFB44D, borde #FF8C00, profundidad #D92D20.
-     Para superficies decorativas grandes (franja del login, avatar/logo del
-     sidebar) -- NO para texto ni fondos de pagina, eso quedo fuera de
-     alcance en esta pasada. */
+  /* Brand gradient from the logo (135deg: #FFB44D, #FF8C00, #D92D20).
+     For large decorative surfaces (login strip, sidebar avatar/logo),
+     not for text or page backgrounds. */
   --gradient-brand: linear-gradient(135deg, #FFB44D 0%, #FF8C00 55%, #D92D20 100%);
 
-  /* Verde y naranja se usan como color de TEXTO en las tarjetas de KPI, no
-     como fondo. Los valores originales (#16A34A y #F59E0B) daban 2.89:1 y
-     1.88:1 contra el fondo claro: por debajo del minimo AA de 4.5:1. Se
-     oscurecieron lo justo para pasar, conservando el tono. El tema oscuro
-     ya cumplia y queda intacto. */
+  /* Green and orange are used as KPI text color, so they are darkened to
+     pass AA 4.5:1 on the light background. The dark theme already passes. */
   --accent-green: #117C38;
   --accent-red: #DC2626;
   --accent-orange: #966106;
@@ -138,9 +102,8 @@
 
   --text-primary: #102033;
   --text-secondary: #334155;
-  /* Medidos contra el fondo claro mas exigente (#E9F1F7): los valores previos
-     daban 4.17:1 y 2.25:1. text-faint es el peor caso, y se usa 55 veces en
-     etiquetas y descripciones. Ambos ajustados al minimo que alcanza AA. */
+  /* Measured against the strictest light background (#E9F1F7) and adjusted
+     to the minimum that reaches AA. --text-faint is the worst case. */
   --text-muted: #5E6D83;
   --text-faint: #5A6D88;
 
@@ -149,61 +112,30 @@
      TYPOGRAPHY
      ───────────────────────────────────────────────────────────── */
 
-  /* Outfit for UI text (owner's choice, 2026-10-27). Its digits are
-     proportional by default: numbers in --font-ui need tabular-nums (Outfit
-     ships tnum) to line up. */
+  /* Outfit for UI text. Its digits are proportional by default: numbers in
+     --font-ui need tabular-nums (Outfit ships tnum) to line up. */
   --font-ui: 'Outfit', system-ui, sans-serif;
   --font-data: 'IBM Plex Mono', 'Courier New', monospace;
 
-  /* Wordmark "PIXELRUST" -- del logo de marca (2026-08-17). Slab serif con
-     serifas biseladas, no la misma familia que el resto de la UI a
-     proposito: es una marca, no un titulo de seccion. Solo para el nombre
-     de marca (sidebar, login) -- el resto de la tipografia sigue en
-     --font-ui/--font-data. */
+  /* "PIXELRUST" wordmark: bevelled slab serif from the brand logo. Used for
+     the brand name only (sidebar, login); the rest uses --font-ui/--font-data. */
   --font-display: 'Bitter', 'IBM Plex Serif', Georgia, serif;
 
-  /* Escala tipografica.
+  /* Type scale: seven steps far enough apart for size to signal hierarchy.
+     Migrate loose JSX sizes by exact match only; never round to the nearest
+     token. --text-3xs is the readable floor. */
+  --text-3xs: 11px;   /* smallest readable: counters, tiny badges */
+  --text-2xs: 11px;   /* uppercase labels, small mono text */
+  --text-xs:  12px;   /* secondary text, data footers */
+  --text-sm:  13px;   /* default body */
+  --text-md:  15px;   /* emphasis, header titles */
+  --text-lg:  18px;   /* section title */
+  --text-xl:  22px;   /* page title */
+  --text-2xl: 28px;   /* KPI figure */
 
-     Habia 14 tamanos distintos conviviendo, y los cuatro mas usados (13, 12,
-     11 y 10 px) cubrian el 80% de la interfaz metidos dentro de 3 pixeles. Con
-     esa diferencia no se percibe jerarquia: nada se lee como mas importante
-     que lo de al lado. Estos siete pasos separan lo suficiente como para que
-     el tamano signifique algo.
-
-     Los tamanos sueltos que quedan en JSX se van migrando a estos tokens
-     pantalla por pantalla; migrarlos todos de golpe cambia la densidad de seis
-     paginas sin poder revisarlas una por una. La migracion es de COINCIDENCIA
-     EXACTA solamente -- nunca redondear un valor cercano al token mas
-     proximo, eso cambia la densidad en silencio.
-
-     text-3xs se agrego despues de medir: 10px aparecia 42 veces como
-     fontSize en todo el proyecto, mas que casi cualquier otro tamano, y
-     quedaba por debajo del piso de la escala (no habia token menor a 11px).
-     No es lo mismo que el problema original -- ese era demasiados pasos
-     amontonados sin separacion; este es un escalon real que faltaba abajo. */
-  --text-3xs: 11px;   /* la mas chica (piso legible): contadores, badges diminutos */
-  --text-2xs: 11px;   /* etiquetas en mayusculas, texto mono chico */
-  --text-xs:  12px;   /* secundario, pies de dato */
-  --text-sm:  13px;   /* cuerpo por defecto */
-  --text-md:  15px;   /* enfasis, titulos del header */
-  --text-lg:  18px;   /* titulo de seccion */
-  --text-xl:  22px;   /* titulo de pagina */
-  --text-2xl: 28px;   /* cifra destacada de KPI */
-
-  /* Escala de espaciado.
-
-     Habia 10 valores de gap distintos, varios fuera de toda grilla (5, 7, 9,
-     14). Multiplos de 4 salvo el primer paso.
-
-     space-2-5 y space-3-5 se agregaron despues de medir el proyecto entero,
-     no solo el archivo que se estaba migrando: 10px aparecia 51 veces como
-     gap/padding/margin y 14px otras 36 -- ninguno de los dos es ruido, son
-     patrones reales que la escala original no cubria (10 cae justo entre
-     space-2 y space-3; 14 entre space-3 y space-4, el salto mas grande de
-     toda la escala, 12->16). El resto de los valores sueltos (18, 20, 22, 5,
-     6, 7, 9px) aparecen con mucha menos frecuencia y mas dispersos -- no
-     alcanzan el mismo criterio, quedan como excepcion literal en vez de
-     token. */
+  /* Spacing scale: multiples of 4 except the first step. space-2-5 (10px)
+     and space-3-5 (14px) cover frequent patterns that fall between the base
+     steps; rarer values (5, 6, 7, 9, 18, 20, 22px) stay literal. */
   --space-1:   4px;
   --space-2:   8px;
   --space-2-5: 10px;
@@ -218,11 +150,7 @@
      SECTION TINTS
      ───────────────────────────────────────────────────────────── */
 
-  /* 2026-08-17: recalentadas de azul frio a la familia del naranja de
-     marca -- antes rgba(239,247,253,...) y variantes, el mismo tono
-     heredado del celeste CorpoAcero que la identidad de marca ya habia
-     dejado atras en --accent-amber. Diferencia sutil entre las 4 a
-     proposito, igual de sutil que el azul que reemplazan. */
+  /* Section tints in the brand orange family; the four differ subtly on purpose. */
   --section-kpi:
     linear-gradient(
       135deg,
@@ -259,15 +187,8 @@
   --nav-active-bg: rgba(193, 70, 11, 0.10);
   --nav-active-text: #C1460B;
 
-  /* Estado de la casilla de navegacion. El Sidebar referenciaba estas
-     variables sin que estuvieran definidas, asi que el item activo se
-     renderizaba sin fondo ni sombra y solo se distinguia por la barrita
-     lateral de 3px.
-
-     2026-08-17: la base rgba (antes 156,54,16, el hex #9C3610 descartado en
-     la primera iteracion de marca) se actualizo al RGB del --accent-amber
-     nuevo (193,70,11 = #C1460B) para que estas tintas de fondo sigan el
-     mismo matiz que el resto de la marca. */
+  /* Navigation item states. Active background and shadow tints use the RGB
+     of --accent-amber (193,70,11). */
 
   --sidebar-active-bg: rgba(193, 70, 11, 0.09);
   --sidebar-active-border: rgba(193, 70, 11, 0.22);
@@ -318,8 +239,7 @@
 
 [data-theme="dark"] {
 
-  /* Modo oscuro suave (pizarra/gris azulado medio): descansa la vista del
-     blanco sin opacar ni volver negra la página. */
+  /* Soft dark mode (mid slate): rests the eyes without turning the page black. */
   --bg-page: #18222F;
   --bg-section: rgba(31, 44, 61, 0.78);
 
@@ -333,9 +253,7 @@
 
   /* Ambient */
 
-  /* Mismo rebase que el tema claro: RGB del --accent-amber y --accent-cyan
-     de este tema (antes #FF6B35, el naranja oscuro huerfano de antes del
-     cambio a "PixelRust"). */
+  /* Same rebase as the light theme: RGB of this theme's --accent-amber and --accent-cyan. */
   --ambient-blue: rgba(240, 87, 14, 0.12);
   --ambient-cyan: rgba(247, 182, 129, 0.10);
   --ambient-sky: rgba(240, 145, 122, 0.09);
@@ -353,11 +271,10 @@
 
   /* Accents */
 
-  /* 2026-08-17: paleta "PixelRust". */
   --accent-amber: #F0570E;
   --accent-amber-dim: #D64A17;
 
-  /* Tema oscuro: el relleno de cada nivel ya contrasta (>= 4,5:1 sobre #18222F). */
+  /* Dark theme: each level fill already contrasts >= 4.5:1 on #18222F. */
   --nivel-0-texto: #4ade80;
   --nivel-1-texto: #fbbf24;
   --nivel-2-texto: #fb923c;
@@ -472,33 +389,22 @@ html {
 
 
 /* ================================================================
-   FOCO
-
-   Se maneja aca y no con `outline: none` inline en cada input: el
-   estilo inline le gana por especificidad a cualquier regla :focus,
-   asi que la pagina quedaba imposible de navegar con teclado. El par
-   de reglas de abajo da el comportamiento correcto: sin anillo al
-   hacer click con el mouse, anillo visible al llegar con Tab.
+   FOCUS
+   Handled here, not with inline `outline: none`: inline styles beat any
+   :focus rule and made pages unusable by keyboard. No ring on mouse click,
+   visible ring on Tab.
    ================================================================ */
 
-/* Cifras de ancho fijo donde se comparan en columna.
-
-   `--font-data` es IBM Plex Mono, asi que ahi los digitos ya son de ancho fijo
-   por construccion. El problema esta en las tablas, que usan la sans
-   proporcional: un 1 ocupa menos que un 8 y las columnas de numeros quedan
-   desalineadas de fila a fila. */
+/* Tabular figures where numbers are compared in columns. --font-data is
+   already monospaced; tables use the proportional sans, so digits need tnum
+   to align. */
 table {
   font-variant-numeric: tabular-nums;
 }
 
 
-/* Tarjeta de medicion en la galeria.
-
-   El hover se hacia escribiendo en e.currentTarget.style, con
-   `translateY(-2px) scale(1.01)`. Dos problemas: la mutacion directa del DOM
-   se pelea con React igual que pasaba en el sidebar, y escalar una tarjeta que
-   contiene una foto la vuelve borrosa mientras dura la transicion. Queda solo
-   el desplazamiento, que ya comunica que el elemento responde. */
+/* Gallery measurement card. Hover is a translate only: mutating
+   e.currentTarget.style fights React, and scaling a card with a photo blurs it. */
 .medicion-card {
   transition:
     transform var(--dur-fast) var(--ease-out),
@@ -533,8 +439,8 @@ table {
   border-radius: 4px;
 }
 
-/* El sidebar tiene fondo propio: el anillo necesita separacion extra
-   para no confundirse con el borde de la casilla activa. */
+/* The sidebar has its own background: the ring needs extra offset so it
+   is not confused with the active item border. */
 .sidebar-nav-item:has(:focus-visible),
 a:focus-visible .sidebar-nav-item {
   outline: 2px solid var(--accent-blue);
@@ -676,9 +582,7 @@ body {
 }
 
 
-/*
-   Very subtle reflective highlight
-*/
+/* Subtle reflective highlight */
 
 .glass-panel::before {
   content: "";
@@ -752,14 +656,8 @@ body {
   border: none;
 }
 
-/* 2026-08-17: estos 4 tokens --section-* estaban definidos (claro y
-   oscuro) pero ningun selector los consumia -- las 4 secciones del
-   dashboard se veian identicas mas alla de su contenido. Se conectan aca,
-   recalentados hacia el naranja de marca en vez del azul frio que tenian
-   (ver --section-kpi/--section-map/--section-detail/--section-timeline en la
-   seccion ACCENTS de :root). .section-plants queda sin tinte propio: nunca
-   tuvo un token --section-plants definido, agregar uno ahora es una
-   decision de color nueva que no se pidio. */
+/* Connects the --section-* tokens to the dashboard sections.
+   .section-plants has no tint token. */
 .section-kpi    { background: var(--section-kpi); }
 .section-map    { background: var(--section-map); }
 .section-detail { background: var(--section-detail); }
@@ -803,9 +701,7 @@ body {
     );
 }
 
-/* Mismo destello reflejo que .glass-panel::before -- el dashboard tenia el
-   blur/gradiente de vidrio pero no este detalle, asi que las secciones se
-   sentian mas planas que el resto de la UI que ya lo usa. */
+/* Same reflective highlight as .glass-panel::before. */
 .dashboard-section::before {
   content: "";
 
@@ -877,8 +773,8 @@ body {
    KPI
    ================================================================ */
 
-/* Indicadores globales en dos mitades: KPI en una fila + tendencia del punto.
-   Bloque bajo a proposito: no debe quitarle protagonismo al mapa de abajo. */
+/* Global indicators in two halves: KPI row plus point trend. Kept low-key so
+   it does not compete with the map below. */
 .indicadores-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -913,19 +809,19 @@ body {
   min-width: 0;
 }
 
-/* 2x2: filetes finos entre celdas (vertical entre columnas, horizontal entre filas). */
+/* 2x2: thin rules between cells (vertical between columns, horizontal between rows). */
 .kpi-celda:nth-child(odd)  { padding-left: 0; }
 .kpi-celda:nth-child(even) { padding-right: 0; border-left: 1px solid var(--border); }
 .kpi-celda:nth-child(n+3)  { border-top: 1px solid var(--border); }
 .kpi-celda:nth-child(-n+2) { padding-top: 2px; }
 
-/* Nombre de punto en una sola línea: elipsis y title con el nombre completo. */
+/* Point name on one line: ellipsis, full name in the title attribute. */
 .kpi-nombre { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .kpi-sub-recortado {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
 
-/* Detalle de ubicación: filas del historial; cada una abre su foto. */
+/* Location detail: history rows; each opens its photo. */
 .historial-fila {
   padding: 8px 10px;
   background: var(--bg-section);
@@ -956,7 +852,7 @@ body {
   }
 }
 
-/* Telefonos: una columna, separadas por un filete horizontal. */
+/* Phones: one column separated by a horizontal rule. */
 @media (max-width: 480px) {
   .kpi-grid { grid-template-columns: minmax(0, 1fr); }
   .kpi-celda,
@@ -1024,7 +920,7 @@ body {
   transform: translateY(0);
 }
 
-/* Botón flotante "Subir medición" en la galería */
+/* Floating "upload measurement" button in the gallery */
 .galeria-fab {
   position: fixed;
   right: 24px;
@@ -1132,12 +1028,10 @@ body {
 }
 
 
-/* Skeletons: bloques con la forma del contenido mientras carga. Usan tokens
-   de borde, que ya cambian entre tema claro y oscuro. */
+/* Skeletons: content-shaped placeholders while loading; they use border
+   tokens, which already switch with the theme. */
 .skeleton {
-  /* Plano y palido, claramente mas claro que el texto: --text-faint mezclado
-     con transparencia da gris azulado muy suave en claro y un tono apenas mas
-     claro que la tarjeta en oscuro (el token cambia solo con el tema). */
+  /* Flat and pale, clearly lighter than text: --text-faint mixed with transparency. */
   background-color: color-mix(in srgb, var(--text-faint) 16%, transparent);
   background-image: linear-gradient(
     90deg,
@@ -1207,14 +1101,9 @@ body {
 
 
 /* ================================================================
-   NAVEGACION DEL SIDEBAR
-
-   El hover se resuelve en CSS a proposito. Antes se escribia con
-   onMouseEnter/onMouseLeave directamente sobre e.currentTarget.style,
-   por fuera de React: al pasar un item a activo, React re-renderizaba
-   y solo actualizaba las propiedades de su style prop, dejando pegado
-   el transform imperativo. Eso hacia parpadear la casilla al cambiar
-   de seccion. Con :hover no hay dos fuentes de verdad posibles.
+   SIDEBAR NAVIGATION
+   Hover lives in CSS: imperative style writes on e.currentTarget survived
+   React re-renders and made the active item flicker.
    ================================================================ */
 
 .sidebar-nav-item {
@@ -1236,8 +1125,7 @@ body {
   transform: translateX(2px);
 }
 
-/* La casilla activa queda encerrada por su propia sombra, para que se
-   lea de un golpe en que seccion esta parado el usuario. */
+/* The active item is enclosed by its own shadow so the current section reads at a glance. */
 .sidebar-nav-item.is-active {
   background: var(--sidebar-active-bg);
   border-color: var(--sidebar-active-border);
@@ -1332,9 +1220,8 @@ body {
    RESPONSIVE
    ================================================================ */
 
-/* Paso intermedio: en tablet no entran tres columnas, pero apilarlas todas
-   desperdicia el ancho. La lista de plantas pasa a ocupar la fila completa
-   arriba y mapa y detalle se reparten la de abajo. */
+/* Tablet: three columns do not fit, so the plant list takes the full top
+   row and map/detail share the bottom one. */
 @media (max-width: 1280px) {
 
   .main-grid {
@@ -1342,10 +1229,9 @@ body {
       minmax(0, 2fr) minmax(300px, 1fr) !important;
   }
 
-  /* Las alturas fijas (480px) viven en estilos inline y solo valen para tres
-     columnas. Con dos filas se liberan: cada seccion crece segun su contenido
-     con un minimo razonable, y mapa y detalle (misma fila) se estiran al mismo
-     alto por el propio grid. */
+  /* Fixed heights (480px) live in inline styles and only apply to three
+     columns. With two rows, sections size to content and map/detail stretch
+     to the same height via the grid. */
   .main-grid {
     height: auto !important;
     max-height: none !important;
@@ -1376,9 +1262,8 @@ body {
     height: auto !important;
   }
 
-  /* Eran `> div:first-child` y `> div:last-child`, pero los hijos del grid
-     son <section>: el selector no matcheaba nada y estas alturas nunca se
-     aplicaron. Ahora apuntan a la seccion por su clase. */
+  /* Target the section by class: grid children are <section>, so
+     child-position selectors never matched. */
   .main-grid > .section-map {
     height: 460px !important;
   }
@@ -1425,7 +1310,7 @@ body {
 
 /* ─────────────────────────────────────────────────────────────
    FORM CONTROLS & DROPDOWNS (OPAQUE SURFACES)
-   Previene fondos transparentes/vidriados en selects nativos y menús.
+   Prevents transparent/glass backgrounds on native selects and menus.
    ───────────────────────────────────────────────────────────── */
 select {
   background-color: var(--bg-card-solid);
@@ -1685,9 +1570,9 @@ select option {
 
 
 /* ================================================================
-   DETALLE: pestañas Original / Segmentación (control segmentado)
-   Pista hundida con borde; el segmento activo se eleva como tarjeta.
-   El acento del nivel es una raya corta bajo el texto activo.
+   DETAIL: Original / Segmentation tabs (segmented control)
+   Sunken track with border; the active segment lifts like a card, with a
+   short level-colored underline under the active text.
    ================================================================ */
 
 .detalle-tabs {
@@ -1755,13 +1640,9 @@ select option {
 
 
 /* ================================================================
-   SELECTOR DE FECHAS REUTILIZABLE (DatePicker.jsx)
-   Adaptado a modo claro y oscuro con jerarquía visual nítida para:
-   - Encabezado contextual legible y selector de modo
-   - Banda horizontal continua de rango (.dp-cell-band)
-   - Extremos de rango (.dp-day--endpoint) y días intermedios (.dp-day--in-range)
-   - Indicador "Hoy" (.dp-day--today) con anillo distintivo
-   - Días futuros deshabilitados (.dp-day--disabled)
+   REUSABLE DATE PICKER (DatePicker.jsx)
+   Range band (.dp-cell-band), endpoints (.dp-day--endpoint), in-range days
+   (.dp-day--in-range), today ring (.dp-day--today), disabled future days.
    ================================================================ */
 
 :root {
@@ -1770,7 +1651,7 @@ select option {
   --dp-today-ring: var(--accent-amber);
   --dp-today-bg: color-mix(in srgb, var(--accent-amber) 8%, transparent);
   --dp-endpoint-shadow: color-mix(in srgb, var(--accent-amber) 32%, transparent);
-  /* Texto sobre el relleno sólido de acento: blanco en ambos temas. */
+  /* Text on the solid accent fill: white in both themes. */
   --dp-on-accent: #ffffff;
   --dp-disabled-stripe: repeating-linear-gradient(
     -45deg,
@@ -1877,7 +1758,7 @@ select option {
   border-radius: 10px;
   padding: 9px 11px;
   margin-bottom: 10px;
-  /* Altura fija: el resumen nunca debe saltar de línea ni mover la grilla */
+  /* Fixed height: the summary must never wrap or shift the grid */
   min-height: 52px;
   overflow: hidden;
 }
@@ -2046,7 +1927,7 @@ select option {
   justify-content: center;
 }
 
-/* Banda horizontal continua que une el rango Desde → Hasta */
+/* Continuous horizontal band joining the From → To range */
 .dp-cell-band {
   position: absolute;
   top: 3px;
@@ -2156,8 +2037,8 @@ select option {
   background-image: var(--dp-disabled-stripe);
 }
 
-/* En pantallas angostas el popover se ancla al borde inferior del viewport
-   (hoja inferior) para no desbordar a izquierda o derecha. */
+/* On narrow screens the popover anchors to the bottom edge (bottom sheet)
+   so it cannot overflow horizontally. */
 @media (max-width: 480px) {
   .dp-popover,
   .dp-popover--left {
@@ -2177,7 +2058,7 @@ select option {
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 209; /* justo debajo de la hoja (.dp-popover, 210) */
+    z-index: 209; /* just below the sheet (.dp-popover, 210) */
     background: rgba(0, 0, 0, 0.28);
   }
 
@@ -2251,7 +2132,7 @@ select option {
 }
 
 /* ================================================================
-   BARRA HORIZONTAL ANUAL DE LÍNEA DE TIEMPO (LineaTiempoMediciones.jsx)
+   YEARLY TIMELINE BAR (LineaTiempoMediciones.jsx)
    ================================================================ */
 
 :root {
@@ -2359,7 +2240,7 @@ select option {
   }
 }
 
-/* ── Mosaico: cuadrícula de fotos cuadradas en un área definida con scroll ── */
+/* ── Mosaic: grid of square photos in a scrollable area ── */
 .mosaico {
   --mosaico-min: 96px;
   display: grid;
@@ -2490,7 +2371,7 @@ select option {
   .mosaico-tile__barra--indet > span { animation: none; width: 100% !important; opacity: 0.6; }
 }
 
-/* ── Barra de progreso de subida ── */
+/* ── Upload progress bar ── */
 .subida-barra {
   height: 8px; border-radius: 999px; background: var(--bg-inset);
   overflow: hidden; border: 1px solid var(--border);
@@ -2535,7 +2416,7 @@ select option {
   .subida-barra__relleno--activo::after, .subida-barra__relleno--rayas, .subida-punto--activo { animation: none; }
 }
 
-/* "Ver puntos" de la tarjeta "Subieron de nivel": enlace-boton discreto con zona tactil comoda. */
+/* "Ver puntos" link in the "Subieron de nivel" card: discreet link-button with a comfortable touch target. */
 .kpi-enlace {
   margin-top: 2px;
   padding: 4px 0;
@@ -2555,7 +2436,7 @@ select option {
   outline-offset: 2px;
 }
 
-/* ── Puntos: tarjetas en móvil, tabla en escritorio ── */
+/* ── Points: cards on mobile, table on desktop ── */
 .puntos-cards { display: none; list-style: none; margin: 0; padding: 0; gap: var(--space-3); flex-direction: column; }
 .punto-card {
   background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px;
@@ -2586,14 +2467,14 @@ select option {
   .puntos-tabla { display: none; }
 }
 
-/* ── Dashboard: indicadores sin tarjeta contenedora ── */
+/* ── Dashboard: indicators without a container card ── */
 .dashboard-kpi__cabecera {
   display: flex; align-items: center; justify-content: space-between;
   gap: var(--space-3); margin-bottom: var(--space-2);
 }
 .dashboard-kpi__cabecera .dashboard-section-title { margin: 0; }
 
-/* Sin punto elegido el detalle es una pista corta, no un panel alto y vacío. */
+/* With no point selected, the detail is a short hint, not a tall empty panel. */
 .main-grid > .section-detail--vacio {
   height: auto !important;
   min-height: 0 !important;
@@ -2603,14 +2484,14 @@ select option {
   .main-grid > .section-detail--vacio { height: auto !important; min-height: 0 !important; }
 }
 
-/* ── Tarjeta de lote: título hasta 2 líneas ── */
+/* ── Batch card: title up to 2 lines ── */
 .tarjeta-lote__titulo {
   white-space: normal !important;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   overflow: hidden; overflow-wrap: anywhere; text-overflow: clip !important;
 }
 
-/* ── Menú "Más acciones" ── */
+/* ── "More actions" menu ── */
 .menu-acciones { position: relative; display: inline-block; }
 .menu-acciones__boton {
   display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; min-height: 28px;
