@@ -67,7 +67,7 @@ Additional U-Net figures: pixel precision 0.896 and recall 0.893; per-photo sens
 
 **Speed and cost.** About 3.5 s of server-side analysis per photo (maximum 6.21 s; upload time not included), at roughly USD 0.0002 per photo in cloud cost. YOLOv8n-seg is 2.1 times faster (1.65 s) but works on the whole photo, without the plate separator. In a check with 100 real uploads in production, the U-Net's mean area error was 1.08 pp and the level was correct in 93 of 100.
 
-**Capture conditions.** A dedicated test with 204 photos covered 15 situations (direct sun, low light, flash, tilt, distance, wet or dirty plate, among others). Flash and low light over-estimate the area, and soil or low light can hide corrosion on heavily corroded plates. Best results come from good light, a distance of 30 cm or less, a plain background and a clean, dry plate.
+**Capture conditions.** A dedicated test with 204 photos covered 17 capture situations on 4 plates (direct sun, low light, flash, tilt, distance, wet or dirty plate, among others). Flash and low light over-estimate the area, and soil or low light can hide corrosion on heavily corroded plates. Best results come from good light, a distance of 30 cm or less, a plain background and a clean, dry plate.
 
 **How to read these numbers.** The metrics measure agreement with the reference masks, not an independent laboratory measurement. Part of the test masks started from auto-labeler proposals (IoU 0.878 on those versus 0.724 on masks drawn fully by hand), so the agreement on hand-drawn masks is the more conservative figure. Errors in the corrosion level happen only between neighboring levels.
 
