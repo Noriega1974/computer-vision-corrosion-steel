@@ -1,26 +1,159 @@
-# Computer Vision System for Corrosion Detection and Quantification on Galvanized Steel
+# PixelRust
 
-Undergraduate thesis project (pf-corrosion). A YOLOv8-based segmentation system that detects and quantifies corrosion on galvanized steel structures from photographs, backed by a serverless AWS architecture and a web dashboard for monitoring measurement points, alerts, and history.
+**Computer vision system to quantify surface corrosion on galvanized steel.**
+
+A user photographs a galvanized steel plate. The system finds the plate, marks the corroded (red rust) pixels, reports what percentage of the plate is corroded and assigns a corrosion level. A web dashboard keeps the history of every plate so its evolution can be followed over time.
+
+Undergraduate final project (Proyecto Final), Electronic Engineering program, Department of Electrical and Electronic Engineering, Barranquilla, Colombia, November 2026. <!-- TODO(owner): university name -->
+
+Original thesis title (Spanish): *Sistema de visión artificial para cuantificar corrosión superficial en acero galvanizado*.
+
+[Watch the video](https://youtu.be/s2XlFHYBuXA) | [Live web app](https://computer-vision-corrosion-steel.vercel.app) | [Results](#results) | [Architecture](#architecture)
+
+## Overview
+
+Corrosion inspection of metal surfaces is usually visual and subjective: two inspectors can disagree on how much of a surface is affected, and comparing a plate with itself a month later is hard. PixelRust replaces that judgement with a measurement. A semantic segmentation model (a neural network that labels every pixel of an image) classifies each pixel as rust or not rust, and the rust area is divided by the area of the plate.
+
+On plates the model never saw, the production model reaches an IoU of 0.809 (overlap between predicted and hand-labeled rust), an average area error of 1.24 percentage points over the plate, and the correct corrosion level in 94.2 % of the photos.
+
+| Input photo | Plate located | Corrosion segmented |
+|:---:|:---:|:---:|
+| ![Original photo of a corroded galvanized plate](frontend/public/guia/paso1-original.jpg) | ![The plate outlined in green](frontend/public/guia/paso2-placa.jpg) | ![Corroded pixels painted red inside the plate outline](frontend/public/guia/paso3-corrosion.jpg) |
+| 1. The photo as taken. | 2. The plate is outlined, so the background is not counted. | 3. Rust pixels (red) give the % of plate area corroded. |
+
+## How it works
+
+1. **Upload.** The web app sends the photo straight to private cloud storage, so large phone photos are not limited by the API payload size. EXIF orientation is applied so the photo is always upright.
+2. **Plate separation.** A small secondary U-Net (MobileNetV2 encoder, 512 x 512 input) segments the metal plate and keeps its largest connected region. Counting only the plate matters because floor, wall or sky would otherwise dilute the percentage. If this step fails or the plate covers less than 3 % of the photo, the system falls back to the whole photo and records which base was used.
+3. **Corrosion segmentation.** The main U-Net (ResNet34 encoder, exported to ONNX) runs on the photo resized to a 1024 x 1024 canvas. A pixel is rust when its probability is above 0.5.
+4. **Measurement.** Corroded area over plate area gives the percentage. Pixel-level outlines of each rust region are simplified and stored so the web app can draw them over the photo.
+5. **Corrosion level.** The percentage maps to four levels, derived from the Rp rating of ISO 10289:
+
+   | Corroded area | Level |
+   |---|---|
+   | below 0.05 % | No corrosion |
+   | 0.05 % to below 10 % | Mild |
+   | 10 % to below 25 % | Moderate |
+   | 25 % or more | Severe |
+
+6. **Record.** The photo, the result and the weather at the capture date are stored. The measurement is attached to a monitoring point inside a company zone, which builds the history shown in the dashboard.
+
+## Models and training
+
+**Dataset.** Photos of galvanized steel plates corroded in a salt-fog chamber (accelerated corrosion test). The tests were run by the university's Mechanical Engineering department; the authors defined the photo capture protocol (daily photos, several positions, natural light without flash) and used the data delivered. The final set has 8,692 photos of 40 plates. Labeling used [Roboflow](https://roboflow.com) with a model-assisted loop: the model trained so far proposed masks on each new batch, the team reviewed and corrected every image, and the model was retrained on the enlarged set.
+
+**Split by plate.** Photos of the same plate look alike across days, so a random split by photo would leak information and inflate the results. The data were split by plate instead: 28 plates for training (6,210 photos), 6 for validation (1,237) and 6 for testing (1,245). Thresholds and checkpoints were chosen on the validation plates, never on the test plates.
+
+**Why U-Net.** The task is to measure area, not to count objects, so semantic segmentation fits. A U-Net with a ResNet34 encoder was compared with YOLOv8n-seg (instance segmentation, confidence threshold 0.25) on identical data and the same evaluation code. In a separate comparative study, U-Net++ (IoU 0.606) and U-Net with scSE attention (0.607) tied with the plain U-Net (0.605), so the simpler architecture was kept.
+
+**Threshold.** For the U-Net, validation IoU barely changes between thresholds 0.3 and 0.7, so 0.5 (the natural midpoint of the sigmoid) was kept.
+
+## Results
+
+Test set: 1,245 photos from 6 plates not used for training. "pp" means percentage points.
+
+| Metric | U-Net (ResNet34) | YOLOv8n-seg |
+|---|:---:|:---:|
+| IoU | **0.809** | 0.620 |
+| Dice | **0.894** | 0.766 |
+| Mean area error over the plate | **1.24 pp** | 3.43 pp |
+| Correct corrosion level over the plate | **94.2 %** | 77.9 % |
+
+Additional U-Net figures: pixel precision 0.896 and recall 0.893; per-photo sensitivity 99.9 % (photos with corrosion in which corrosion was detected) and specificity 97.1 % (clean photos correctly left clean); 95 % confidence interval of the area error per plate, 0.95 to 1.49 pp.
+
+**Expert validation.** A corrosion expert reviewed 30 photos (8 without corrosion, 11 mild, 8 moderate, 3 severe). Corrosion was detected in the 22 of 22 photos that had it, with no false alarms in the 8 clean ones, and the expert judged the measured area reasonable in 24 of 30 photos. The expert did not measure the area independently.
+
+**Tracking over time.** Along the days of the test run, the system's area per plate follows the reference with a Spearman correlation between 0.97 and 1.00. Example: plate C3-B2 on day 17, 71.2 % in the reference and 70.9 % in the system.
+
+**Speed.** About 3.5 s per photo end to end in the cloud (maximum 6.21 s). In a check with 100 real uploads in production, the mean area error was 1.08 pp and the level was correct in 93 of 100.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[User browser] -->|HTTPS| W[React + Vite SPA<br/>Vercel]
+    W -->|sign in| C[Cognito<br/>user pool and groups]
+    W -->|JWT| G[API Gateway]
+    W -->|presigned upload| S3I[(S3<br/>images)]
+    G --> A[Lambda<br/>users, zones, points, measurements]
+    G --> I[Lambda<br/>inference, ONNX Runtime]
+    A --> D[(DynamoDB)]
+    I --> D
+    I --> S3I
+    I -->|model files| S3M[(S3<br/>models, private)]
+```
+
+- **Frontend.** React 18 and Vite single-page app on Vercel, with Leaflet maps, Recharts trend charts and AWS Amplify for authentication.
+- **Backend.** Serverless on AWS, defined with AWS CDK (Python): Cognito for sign-in, API Gateway with a Cognito authorizer, Lambda functions for the API and for inference, DynamoDB for data, S3 for photos and model files. No servers or VPC to manage.
+- **Inference.** The ONNX models are stored in a private bucket and downloaded once per Lambda cold start; the inference code uses ONNX Runtime, NumPy and Pillow only.
+- **Access control.** Four roles (super admin, admin, technician, client) and multi-company isolation. Every request is checked on the server against the caller's role and company; the client role is read-only. The interface hides what a role cannot do, but the API is what enforces it.
 
 ## Repository layout
 
 ```
 .
-├── infra/       AWS CDK (Python) — Cognito, DynamoDB, S3, Lambda, API Gateway
-└── frontend/    Web dashboard (Vercel) — not created yet, see frontend/README.md
+├── frontend/   React + Vite web app (pages, components, hooks, unit tests)
+└── infra/      AWS CDK app, Lambda sources (API and inference), scripts, tests
 ```
 
-## Status
+Training code, dataset tooling and evaluation scripts are not part of this repository. See [frontend/README.md](frontend/README.md) and [infra/README.md](infra/README.md) for details.
 
-- **infra/**: CDK app complete, `cdk synth` passes locally. **Not deployed to AWS yet** — see `infra/README.md` for the exact deploy steps and the one known pending item (inference Lambda's native dependency layer must be built for `manylinux2014_x86_64` before a real deploy).
-- **frontend/**: not started. Will be built once the backend is deployed and its real API endpoints exist.
+## Running it yourself
 
-## Architecture summary
+The deployed system uses private cloud resources, so to run your own copy you need your own backend.
 
-Fully serverless: API Gateway (Cognito-authorized REST API) → Lambda (Python) → DynamoDB + S3. No EC2, no RDS, no VPC — see `infra/README.md` for the reasoning and the full list of what changed versus the system this project's infrastructure was modeled on (removed an unused reporting module, merged two related tables, tightened one Lambda's IAM permissions to only what its code actually uses).
+**Frontend** (Node.js 18 or later):
 
-## Stack
+```bash
+cd frontend
+npm install
+cp .env.example .env.local   # fill in the values of your own backend
+npm run dev
+npm test                     # unit tests
+```
 
-- **Model**: YOLOv8n-seg (ONNX Runtime) for corrosion segmentation
-- **Backend**: AWS Lambda (Python), API Gateway, DynamoDB, S3, Cognito — defined as code with AWS CDK
-- **Frontend**: React/Vite, deployed on Vercel (pending)
+**Backend** (Python 3.11, the Lambda runtime; Node.js, an AWS account and AWS CDK):
+
+```bash
+cd infra
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest tests/unit -q          # runs without AWS credentials
+npx aws-cdk synth                       # builds the templates locally
+```
+
+Deploying also requires building the inference dependency layer and uploading the ONNX models to the models bucket; the model weights are not published in this repository. The full steps are in [infra/README.md](infra/README.md).
+
+## Live demo
+
+The web app is deployed at <https://computer-vision-corrosion-steel.vercel.app>. Accounts are created by an administrator. A read-only demo account is coming soon. <!-- TODO: demo credentials -->
+
+## Limitations and future work
+
+- Trained and evaluated only on flat galvanized steel plates corroded in a salt-fog chamber; other metals, painted surfaces and outdoor exposure are not covered.
+- It segments brown rust. It does not measure depth or lost thickness, and it does not detect white zinc corrosion or other defects such as cracks.
+- It recognizes the corrosion stages photographed in the test run, so grayish early-stage corrosion is not guaranteed to be detected.
+- The area was validated only under the capture conditions of the test (lighting, distance, angle, background, water and dirt). The condition test used a single phone.
+- Labels were drawn by the team, partly from model proposals, and validation relied on one expert without laboratory measurement.
+- The web app does not send automatic notifications, users cannot correct a detection, and the analysis needs an internet connection and a single cloud provider.
+- The system does not predict corrosion rate or remaining service life.
+
+Ideas worth trying: other metals and coatings, outdoor exposure, field photos, correction of detections by the user, and corrosion-rate prediction from the stored history. Forks and experiments are welcome.
+
+## Video
+
+[PixelRust project video](https://youtu.be/s2XlFHYBuXA)
+
+## Authors and acknowledgements
+
+- Laura Daniela Guerrero Canoles
+- Jose Armando Noriega López
+- Camila Rodríguez Pico
+
+Advisor: Jairo Alberto Cardona Peña.
+
+Thanks to the Mechanical Engineering department for running the salt-fog tests and delivering the plates and data, and to the corrosion expert who reviewed the system's results.
+
+## License
+
+License to be defined. <!-- TODO(owner): license -->

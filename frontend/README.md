@@ -1,34 +1,57 @@
-# Frontend — pf-corrosion
+# PixelRust web app
 
-React 18 + Vite 5 + AWS Amplify 6 dashboard for the corrosion detection system. Ported from an earlier prototype and adapted to talk to this repo's own AWS backend (`../infra`) — a separate, independent deployment, not connected to the system it was originally built against.
+Single-page application for [PixelRust](../README.md): upload photos of galvanized steel plates, see the corrosion percentage and level with the segmentation drawn over the photo, and follow each plate over time.
 
-## Local development
+## Stack
+
+- React 18 and Vite 5
+- React Router 7 (routes are lazy-loaded per page)
+- AWS Amplify 6 (Cognito sign-in)
+- Leaflet and React Leaflet (maps), Recharts (trend charts), exifr (photo EXIF data)
+- Tests with the Node.js built-in runner (`node --test`)
+
+## Scripts
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in the values below
-npm run dev
+npm run dev       # development server
+npm run build     # production build in dist/
+npm run preview   # serve the production build locally
+npm test          # unit tests
 ```
 
 ## Environment variables
 
-| Variable | Value for this project's backend |
+Copy `.env.example` to `.env.local` and fill in the values of your own backend (see [../infra](../infra/README.md)). They are read at build time, so changing them requires a rebuild.
+
+| Variable | Meaning |
 |---|---|
-| `VITE_API_URL` | `https://yzesth1il5.execute-api.us-east-1.amazonaws.com/prod/` |
-| `VITE_COGNITO_USER_POOL_ID` | `us-east-1_nirWPCLK5` |
-| `VITE_COGNITO_CLIENT_ID` | `5vp9op8mlq07qbahpna4fjeld0` |
-| `VITE_AWS_REGION` | `us-east-1` |
+| `VITE_API_URL` | Base URL of the REST API |
+| `VITE_COGNITO_USER_POOL_ID` | Cognito user pool ID |
+| `VITE_COGNITO_CLIENT_ID` | Cognito app client ID (public client, no secret) |
+| `VITE_AWS_REGION` | AWS region of the backend |
 
-## Deploying (Vercel)
+## Structure
 
-This is deployed as its **own, new** Vercel project, separate from any prior deployment:
+```
+src/
+  auth/         session context, protected and role-gated routes, Amplify setup
+  pages/        one component per route (dashboard, upload, gallery, points, zones, users, settings)
+  components/   reusable UI (maps, charts, gallery, upload queue, dialogs)
+  hooks/        data fetching and state (measurements, users, companies, uploads)
+  lib/          pure logic (dates, gallery folders, upload manager, API client) with unit tests next to the code
+  layouts/      application shell with the sidebar
+```
 
-1. Vercel dashboard → Add New → Project → import `Noriega1974/computer-vision-corrosion-steel`.
-2. **Root Directory**: `frontend` (this subfolder — Vercel supports deploying a subdirectory of a monorepo as an independent project).
-3. Framework preset: Vite (auto-detected).
-4. Add the 4 environment variables from the table above under Project Settings → Environment Variables.
-5. Deploy.
+## Roles and route gating
 
-## First login
+The user's role comes from their Cognito group: super admin, admin, technician or client. `RoleRoute` hides pages a role cannot use (for example, clients cannot upload and only super admins manage zones). This is a usability layer only: the API repeats every permission check on the server and is the source of truth.
 
-An admin account already exists in Cognito for testing: see the project's Engram notes (`corria/aws-migration-barney`) or ask — credentials aren't stored in this repo.
+## Deployment
+
+The app is a static build, deployed on Vercel as an independent project:
+
+1. Import the repository and set the root directory to `frontend`.
+2. Keep the Vite framework preset (`vercel.json` already sets the build command, the output directory and the rewrite to `index.html` needed by client-side routing).
+3. Define the four environment variables above in the project settings.
+4. Deploy. Vercel builds the production branch on each push.
