@@ -148,6 +148,36 @@ def _usuario_actual(event: dict) -> dict | None:
     return event["_usuario_actual_cache"]
 
 
+# ── Read-only demo role ──
+# Same code in api_usuarios, api_puntos, api_mediciones and inference (no shared module): keep the four in sync.
+
+ROL_DEMO = "demo"
+MENSAJE_DEMO_SOLO_LECTURA = "La cuenta de demostración es de solo lectura"
+
+
+def _es_demo_por_claims(event: dict) -> bool:
+    """True if the JWT `cognito:groups` claim lists `demo` (string "demo", "[a demo]", "a,demo" or a list)."""
+    try:
+        grupos = _claims(event).get("cognito:groups", "")
+    except Exception:
+        return True  # unreadable claims on a write: fail closed
+    if isinstance(grupos, (list, tuple, set)):
+        nombres = [str(g) for g in grupos]
+    else:
+        nombres = re.split(r"[\s,\[\]]+", str(grupos or ""))
+    return ROL_DEMO in {n.strip("\"'") for n in nombres}
+
+
+def _rechazo_demo(event: dict) -> dict | None:
+    """403 for a demo caller on every inference route (all of them write or re-analyze), detected by JWT group or by the `usuarios` row."""
+    if _es_demo_por_claims(event):
+        return _respuesta(403, {"error": MENSAJE_DEMO_SOLO_LECTURA})
+    usuario = _usuario_actual(event)
+    if usuario and usuario.get("rol") == ROL_DEMO:
+        return _respuesta(403, {"error": MENSAJE_DEMO_SOLO_LECTURA})
+    return None
+
+
 # ── Deactivated account or affiliation ──
 # Same code in api_mediciones, api_puntos and inference (no shared module): keep the three in sync.
 
@@ -634,6 +664,13 @@ def lambda_handler(event: dict, context) -> dict:
     start, download, load, inference, handler total) for the latency study. `total_ms` includes
     validation, weather, S3 and DynamoDB.
     """
+    try:
+        rechazo_demo = _rechazo_demo(event)
+    except Exception as e:
+        logger.exception("Error comprobando el rol demo: %s", e)
+        return _respuesta(500, {"error": "Ocurrió un error inesperado. Inténtalo de nuevo; si persiste, contacta a un administrador"})
+    if rechazo_demo:
+        return rechazo_demo
     t0 = time.perf_counter()
     tiempos: dict = {}
     ruta = event.get("resource") or event.get("path") or ""

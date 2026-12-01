@@ -127,6 +127,41 @@ def _usuario_actual(event: dict) -> dict | None:
     return event["_usuario_actual_cache"]
 
 
+# ── Read-only demo role ──
+# Same code in api_usuarios, api_puntos, api_mediciones and inference (no shared module): keep the four in sync.
+
+ROL_DEMO = "demo"
+MENSAJE_DEMO_SOLO_LECTURA = "La cuenta de demostración es de solo lectura"
+METODOS_LECTURA = ("GET", "HEAD", "OPTIONS")
+
+
+def _es_demo_por_claims(event: dict) -> bool:
+    """True if the JWT `cognito:groups` claim lists `demo` (string "demo", "[a demo]", "a,demo" or a list)."""
+    try:
+        grupos = _claims(event).get("cognito:groups", "")
+    except Exception:
+        return True  # unreadable claims on a write: fail closed
+    if isinstance(grupos, (list, tuple, set)):
+        nombres = [str(g) for g in grupos]
+    else:
+        nombres = re.split(r"[\s,\[\]]+", str(grupos or ""))
+    return ROL_DEMO in {n.strip("\"'") for n in nombres}
+
+
+def _rechazo_demo(event: dict) -> dict | None:
+    """403 for any non-read request of a demo caller, detected by JWT group or by the `usuarios` row.
+    Server-side enforcement: hiding buttons in the web is not a control.
+    """
+    if str(event.get("httpMethod") or "").upper() in METODOS_LECTURA:
+        return None
+    if _es_demo_por_claims(event):
+        return _respuesta(403, {"error": MENSAJE_DEMO_SOLO_LECTURA})
+    usuario = _usuario_actual(event)
+    if usuario and usuario.get("rol") == ROL_DEMO:
+        return _respuesta(403, {"error": MENSAJE_DEMO_SOLO_LECTURA})
+    return None
+
+
 # ── Deactivated account or affiliation ──
 # Same code in api_mediciones, api_puntos and inference (no shared module): keep the three in sync.
 
@@ -584,6 +619,9 @@ def lambda_handler(event: dict, context) -> dict:
     path_params = event.get("pathParameters") or {}
 
     try:
+        rechazo = _rechazo_demo(event)
+        if rechazo:
+            return rechazo
         rechazo = _rechazo_cuenta_inactiva(_usuario_actual(event))
         if rechazo:
             return rechazo

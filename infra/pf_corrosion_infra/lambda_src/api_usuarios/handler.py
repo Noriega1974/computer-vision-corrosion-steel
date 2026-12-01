@@ -19,7 +19,7 @@ PUT|DELETE /empresas/{id}/logo         set / remove the logo (super_admin any; a
 
 Direct event (daily EventBridge cron): no httpMethod -> expired collaborator cleanup.
 
-RBAC: roles super_admin (cross-company), admin, tecnico, cliente. CREATABLE_ROLES states which
+RBAC: roles super_admin (cross-company), admin, tecnico, cliente and the read-only demo (never creatable via the API). CREATABLE_ROLES states which
 roles each role can create. A new user's `empresa_id` is always forced to the creator's unless
 the creator is super_admin. `_usuario_actual` resolves the caller's item through the
 `cognito-sub-index` GSI, because `id_usuario` (PK, `USR-<uuid>`) is not `cognito_sub`.
@@ -68,6 +68,7 @@ EXTENSIONES_IMAGEN = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "we
 _EXT_LOGO = "|".join(EXTENSIONES_IMAGEN.values())
 _CLAVE_LOGO = re.compile(rf"^empresas/[^/]+/logo/[0-9a-f-]{{36}}\.({_EXT_LOGO})$")
 
+# `demo` is deliberately absent: no API route can create, promote to or edit into it (only scripts/crear_demo.py).
 ROLES_VALIDOS = {"super_admin", "admin", "tecnico", "cliente"}
 CAMPOS_PROTEGIDOS_ME    = {"email", "rol", "id_usuario", "cognito_sub", "fecha_creacion"}
 CAMPOS_PERMITIDOS_ME    = {"nombre", "telefono", "cargo", "avatar_color", "foto_perfil", "fecha_ultimo_login"}
@@ -180,6 +181,41 @@ def _usuario_actual(event: dict) -> dict | None:
     )
     items = resp.get("Items", [])
     return items[0] if items else None
+
+
+# ── Read-only demo role ──
+# Same code in api_usuarios, api_puntos, api_mediciones and inference (no shared module): keep the four in sync.
+
+ROL_DEMO = "demo"
+MENSAJE_DEMO_SOLO_LECTURA = "La cuenta de demostración es de solo lectura"
+METODOS_LECTURA = ("GET", "HEAD", "OPTIONS")
+
+
+def _es_demo_por_claims(event: dict) -> bool:
+    """True if the JWT `cognito:groups` claim lists `demo` (string "demo", "[a demo]", "a,demo" or a list)."""
+    try:
+        grupos = _claims(event).get("cognito:groups", "")
+    except Exception:
+        return True  # unreadable claims on a write: fail closed
+    if isinstance(grupos, (list, tuple, set)):
+        nombres = [str(g) for g in grupos]
+    else:
+        nombres = re.split(r"[\s,\[\]]+", str(grupos or ""))
+    return ROL_DEMO in {n.strip("\"'") for n in nombres}
+
+
+def _rechazo_demo(event: dict) -> dict | None:
+    """403 for any non-read request of a demo caller, detected by JWT group or by the `usuarios` row.
+    Server-side enforcement: hiding buttons in the web is not a control.
+    """
+    if str(event.get("httpMethod") or "").upper() in METODOS_LECTURA:
+        return None
+    if _es_demo_por_claims(event):
+        return _respuesta(403, {"error": MENSAJE_DEMO_SOLO_LECTURA})
+    usuario = _usuario_actual(event)
+    if usuario and usuario.get("rol") == ROL_DEMO:
+        return _respuesta(403, {"error": MENSAJE_DEMO_SOLO_LECTURA})
+    return None
 
 def _puede_gestionar_logo(creador: dict | None, id_empresa: str) -> bool:
     """super_admin: any company. admin and tecnico: only their own. cliente (or no record / no company): never."""
@@ -509,6 +545,10 @@ def lambda_handler(event: dict, context) -> dict:
     id_empresa  = path_params.get("id_empresa")
 
     try:
+        rechazo_demo = _rechazo_demo(event)
+        if rechazo_demo:
+            return rechazo_demo
+
         # ── GET /usuarios/me ──
         if metodo == "GET" and resource == "/usuarios/me":
             email = _email_usuario(event)
@@ -832,6 +872,8 @@ def lambda_handler(event: dict, context) -> dict:
             email_usr  = usuario.get("email")
             cambio_rol_aplicado = False
             if rol_nuevo and rol_nuevo != rol_actual:
+                if rol_actual == ROL_DEMO:
+                    return _respuesta(403, {"error": "La cuenta de demostración no se puede modificar"})
                 if rol_nuevo not in ROLES_VALIDOS:
                     return _respuesta(400, {"error": "Rol no válido. Elige superadministrador, administrador, técnico o cliente"})
                 # Same limit as creation: a role that cannot CREATE a role cannot grant it by editing either (otherwise an admin could promote themselves or a company user to super_admin).

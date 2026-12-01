@@ -81,3 +81,12 @@ class CorriaAuthStack(Stack):
             description="Clientes con acceso de solo lectura",
             precedence=3,
         )
+        # Read-only visitor account. Enforced in every API handler (JWT group and `usuarios` row), never only in the UI.
+        cognito.CfnUserPoolGroup(
+            self,
+            "DemoGroup",
+            user_pool_id=self.user_pool.user_pool_id,
+            group_name="demo",
+            description="Cuenta de demostración de solo lectura",
+            precedence=4,
+        )
