@@ -63,3 +63,18 @@ def test_respuesta_no_dict_se_corrige_sin_lanzar(mod):
     ev["response"] = None
     r = mod.lambda_handler(ev, None)
     assert SCOPE in r["response"]["claimsAndScopeOverrideDetails"]["accessTokenGeneration"]["scopesToSuppress"]
+
+
+def test_demo_with_null_override_details_as_sent_by_cognito(mod):
+    # Real V2_0 events carry "claimsAndScopeOverrideDetails": null.
+    ev = _evento(["demo"], response={"claimsAndScopeOverrideDetails": None})
+    out = mod.lambda_handler(ev, None)
+    acceso = out["response"]["claimsAndScopeOverrideDetails"]["accessTokenGeneration"]
+    assert acceso["scopesToSuppress"] == ["aws.cognito.signin.user.admin"]
+
+
+def test_demo_with_null_nested_keys(mod):
+    ev = _evento(["demo"], response={"claimsAndScopeOverrideDetails": {"accessTokenGeneration": None}})
+    out = mod.lambda_handler(ev, None)
+    acceso = out["response"]["claimsAndScopeOverrideDetails"]["accessTokenGeneration"]
+    assert acceso["scopesToSuppress"] == ["aws.cognito.signin.user.admin"]

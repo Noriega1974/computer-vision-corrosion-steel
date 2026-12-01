@@ -25,12 +25,15 @@ def lambda_handler(event, context):
     try:
         if not _es_demo(event):
             return event
-        respuesta = event.get("response")
-        if not isinstance(respuesta, dict):
-            respuesta = event["response"] = {}
-        detalles = respuesta.setdefault("claimsAndScopeOverrideDetails", {})
-        acceso = detalles.setdefault("accessTokenGeneration", {})
-        suprimir = acceso.setdefault("scopesToSuppress", [])
+        # Cognito sends these keys with null values, so setdefault() is not enough.
+        respuesta = event.get("response") or {}
+        event["response"] = respuesta
+        detalles = respuesta.get("claimsAndScopeOverrideDetails") or {}
+        respuesta["claimsAndScopeOverrideDetails"] = detalles
+        acceso = detalles.get("accessTokenGeneration") or {}
+        detalles["accessTokenGeneration"] = acceso
+        suprimir = acceso.get("scopesToSuppress") or []
+        acceso["scopesToSuppress"] = suprimir
         if SCOPE_AUTOSERVICIO not in suprimir:
             suprimir.append(SCOPE_AUTOSERVICIO)
     except Exception:
