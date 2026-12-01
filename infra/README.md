@@ -130,14 +130,38 @@ function code is now a few hundred KB (handlers only) as intended. If you ever
 restructure this Lambda's source layout, re-verify combined unzipped size
 stays under 250MB.
 
+## Demo account
+
+A read-only visitor account for the public demo.
+
+- **Role `demo`** (Cognito group, precedence 4). Every API handler rejects any non-read request from it with 403,
+  detected from the JWT `cognito:groups` claim and from the `usuarios` row, and `PUT /usuarios/me` is included.
+  Reads have the same scope as `cliente` (its own company only). No API route can create, promote to or edit into
+  `demo`, not even for `super_admin`; only `scripts/crear_demo.py` does.
+- **Pre Token Generation trigger** (`lambda_src/demo_token`, event version V2_0, needs the Essentials plan): removes
+  the `aws.cognito.signin.user.admin` scope from the access token of demo users so they cannot call Cognito
+  self-service APIs (ChangePassword, UpdateUserAttributes) directly. Other users' tokens are untouched.
+- **Daily check**: the existing EventBridge job also makes sure the demo user is enabled, in group `demo` and has
+  its original verified email, and resets its password when configured. Pass the values at deploy time:
+  `cdk deploy -c demo_email=<email> -c demo_password=<password>` (never commit the password; both are optional).
+- **Seed script**: `scripts/crear_demo.py` creates a "Demo" company with one block per test plate (anonymized copies
+  of the measurements, photos and result files of a source block) and the demo user. Dry run by default; the account
+  is verified before reading.
+
+```
+python scripts/crear_demo.py --profile <profile> --expected-account <account-id> \
+    --bucket <images-bucket> --user-pool-id <pool-id>                       # dry run
+python scripts/crear_demo.py ... --demo-password <password> --aplicar       # apply
+```
+
 ## Project layout
 
 ```
 app.py                                CDK app entry point, wires all 4 stacks
 pf_corrosion_infra/stacks/            one file per stack
 pf_corrosion_infra/lambda_src/        one directory per Lambda's handler.py
-  api_usuarios/  api_puntos/  api_mediciones/  inference/
+  api_usuarios/  api_puntos/  api_mediciones/  inference/  demo_token/
 docs/runbook_unet.md                  inference runbook (models bucket, YOLO -> U-Net swap, timing)
-scripts/                              ONNX exports, local handler runner, parity check vs offline evaluator
+scripts/                              ONNX exports, local handler runner, parity check, demo seed (crear_demo.py)
 tests/unit/                           handler, YOLO/U-Net, model store, polygons and CDK template tests
 ```
