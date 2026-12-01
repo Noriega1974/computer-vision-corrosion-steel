@@ -4,11 +4,11 @@
 
 A user photographs a galvanized steel plate. The system finds the plate, marks the corroded (red rust) pixels, reports what percentage of the plate is corroded and assigns a corrosion level. A web dashboard keeps the history of every plate so its evolution can be followed over time.
 
-Undergraduate final project (Proyecto Final), Electronic Engineering program, Department of Electrical and Electronic Engineering, Barranquilla, Colombia, November 2026. <!-- TODO(owner): university name -->
+Undergraduate final project (Proyecto Final), Electronic Engineering program, Department of Electrical and Electronic Engineering, Universidad del Norte, Barranquilla, Colombia, November 2026.
 
 Original thesis title (Spanish): *Sistema de visión artificial para cuantificar corrosión superficial en acero galvanizado*.
 
-[Watch the video](https://youtu.be/s2XlFHYBuXA) | [Live web app](https://computer-vision-corrosion-steel.vercel.app) | [Results](#results) | [Architecture](#architecture)
+[Watch the video](https://youtu.be/s2XlFHYBuXA) | [Read the final report (Spanish, PDF)](docs/PixelRust_final_report_ES.pdf) | [Live web app](https://computer-vision-corrosion-steel.vercel.app) | [Results](#results) | [Architecture](#architecture)
 
 ## Overview
 
@@ -160,9 +160,10 @@ The web app is deployed at <https://computer-vision-corrosion-steel.vercel.app>.
 
 Ideas worth trying: other metals and coatings, outdoor exposure, field photos, correction of detections by the user, and corrosion-rate prediction from the stored history. Forks and experiments are welcome.
 
-## Video
+## Video and report
 
-[PixelRust project video](https://youtu.be/s2XlFHYBuXA)
+- [PixelRust project video](https://youtu.be/s2XlFHYBuXA) (about 2 minutes).
+- [Final report](docs/PixelRust_final_report_ES.pdf) (Spanish, 47 pages): problem, design, dataset, training, validation and costs in full detail.
 
 ## Authors and acknowledgements
 
