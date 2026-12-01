@@ -59,11 +59,26 @@ Test set: 1,245 photos from 6 plates not used for training. "pp" means percentag
 | Mean area error over the plate | **1.24 pp** | 3.43 pp |
 | Correct corrosion level over the plate | **94.2 %** | 77.9 % |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/results_unet_vs_yolo_dark.png">
+  <img alt="Bar charts comparing U-Net and YOLOv8n-seg: pixel agreement, area error and correct level" src="docs/figures/results_unet_vs_yolo_light.png">
+</picture>
+
 Additional U-Net figures: pixel precision 0.896 and recall 0.893; per-photo sensitivity 99.9 % (photos with corrosion in which corrosion was detected) and specificity 97.1 % (clean photos correctly left clean); 95 % confidence interval of the area error per plate, 0.95 to 1.49 pp.
 
 **Expert validation.** A corrosion expert reviewed 30 photos (8 without corrosion, 11 mild, 8 moderate, 3 severe). Corrosion was detected in the 22 of 22 photos that had it, with no false alarms in the 8 clean ones, and the expert judged the measured area reasonable in 24 of 30 photos. The six photos not confirmed were mostly covered by salt deposits that hid the surface.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/expert_review_dark.png">
+  <img alt="Stacked bars of the 30 photos reviewed by the expert, by reference level" src="docs/figures/expert_review_light.png">
+</picture>
+
 **Tracking over time.** Along the days of the test run, the system's area per plate follows the reference with a Spearman correlation between 0.97 and 1.00. Example: plate C3-B2 on day 17, 71.2 % in the reference and 70.9 % in the system.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/tracking_over_time_dark.png">
+  <img alt="Corroded area per day for four test plates, reference versus system" src="docs/figures/tracking_over_time_light.png">
+</picture>
 
 **Speed and cost.** About 3.5 s of server-side analysis per photo (maximum 6.21 s; upload time not included), at roughly USD 0.0002 per photo in cloud cost. YOLOv8n-seg is 2.1 times faster (1.65 s) but works on the whole photo, without the plate separator. In a check with 100 real uploads in production, the U-Net's mean area error was 1.08 pp and the level was correct in 93 of 100.
 
