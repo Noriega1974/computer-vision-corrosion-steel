@@ -304,7 +304,15 @@ def asegurar_usuario(ddb, cognito_client, cfg: dict, plan: dict, args, id_empres
         cognito_client.admin_add_user_to_group(UserPoolId=pool, Username=email, GroupName=GRUPO_DEMO)
         if not sub:
             raise RuntimeError("Cognito no devolvió el sub del usuario demo")
-        if not plan["fila_usuario"]:
+        fila = plan["fila_usuario"]
+        if fila and fila.get("cognito_sub") != sub:
+            # The Cognito user was recreated: point the surviving row at the new identity,
+            # otherwise the API (which resolves users by cognito_sub) cannot find the visitor.
+            ddb.Table(cfg["tabla_usuarios"]).update_item(
+                Key={"id_usuario": id_usuario}, UpdateExpression="SET cognito_sub = :sub",
+                ExpressionAttributeValues={":sub": sub},
+            )
+        if not fila:
             id_usuario = f"USR-{uuid.uuid4()}"
             ddb.Table(cfg["tabla_usuarios"]).put_item(Item={
                 "id_usuario": id_usuario, "email": email, "nombre": "Demo visitor", "rol": GRUPO_DEMO,
