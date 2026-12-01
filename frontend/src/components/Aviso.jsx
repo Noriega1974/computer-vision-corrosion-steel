@@ -1,11 +1,12 @@
 import React, { useEffect, useRef } from 'react';
-import { IconoExito, IconoError } from './Iconos';
+import { IconoExito, IconoError, IconoInfo } from './Iconos';
 
 // Shared feedback surface. No side-tab accent: the tone is carried by a full
 // 1px border (token at reduced alpha), a soft tint and a drawn icon.
 const TONOS = {
   exito: { token: 'var(--accent-green)', Icono: IconoExito, role: 'status' },
   error: { token: 'var(--accent-red)', Icono: IconoError, role: 'alert' },
+  info: { token: 'var(--accent-blue)', Icono: IconoInfo, role: 'status' },
 };
 
 function estiloTono(token) {

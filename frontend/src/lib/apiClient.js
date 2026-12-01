@@ -1,5 +1,6 @@
 import { fetchAuthSession } from 'aws-amplify/auth';
 import { parseNumericStrings } from './numericStrings.js';
+import { esSesionExpirada } from './sesionExpirada.js';
 
 const BASE_URL = import.meta.env.VITE_API_URL || '';
 
@@ -9,14 +10,39 @@ async function getIdToken() {
   return session.tokens?.idToken?.toString();
 }
 
+const MENSAJE_SESION_EXPIRADA = 'Sesión expirada. Por favor vuelve a iniciar sesión.';
+
+function errorSesionExpirada() {
+  window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+  const err = new Error(MENSAJE_SESION_EXPIRADA);
+  err.status = 401;
+  return err;
+}
+
+// true / false when Amplify can tell whether a valid idToken exists; undefined when it
+// cannot be determined (then the plain network error is kept).
+async function hayTokenVigente() {
+  try {
+    const session = await fetchAuthSession();
+    return Boolean(session.tokens?.idToken);
+  } catch {
+    return undefined;
+  }
+}
+
 // fetch throws TypeError ("Failed to fetch") when there is no readable response
-// (offline, server down, CORS). Translated to a user-friendly message; HTTP errors
-// follow the normal path.
+// (offline, server down, CORS). API Gateway answers 401/504 without CORS headers,
+// which the browser also reports this way: if no valid session remains, it is an
+// expired session, not a connection problem. Otherwise translated to a friendly message;
+// HTTP errors follow the normal path.
 async function fetchConRedLegible(url, options) {
   try {
     return await fetch(url, options);
   } catch (e) {
     if (e instanceof TypeError) {
+      if (esSesionExpirada({ errorDeRed: true, haySesion: await hayTokenVigente() })) {
+        throw errorSesionExpirada();
+      }
       throw new Error('No se pudo conectar con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.');
     }
     throw e;
@@ -62,11 +88,8 @@ async function request(method, path, body) {
   const res = await fetchConRedLegible(`${BASE_URL}${path}`, options);
 
   // 401 → global event so AuthContext forces logout
-  if (res.status === 401) {
-    window.dispatchEvent(new CustomEvent('auth:unauthorized'));
-    const err = new Error('Sesión expirada. Por favor vuelve a iniciar sesión.');
-    err.status = 401;
-    throw err;
+  if (esSesionExpirada({ status: res.status })) {
+    throw errorSesionExpirada();
   }
 
   if (!res.ok) {
