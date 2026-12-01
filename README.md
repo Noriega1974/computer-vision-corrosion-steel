@@ -119,6 +119,7 @@ cd infra
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest tests/unit -q          # runs without AWS credentials
+export PF_CORROSION_ACCOUNT=<your-account-id>   # the target account is always explicit
 npx aws-cdk synth                       # builds the templates locally
 ```
 
