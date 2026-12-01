@@ -1,24 +1,19 @@
 #!/usr/bin/env python3
-"""
-Local parity check: runs the REAL handler code path (handler.lambda_handler,
-with in-memory S3/DynamoDB doubles, no AWS calls) on a deterministic sample of
-validation photos and compares `area_corroida_pct` and `nivel_corrosion` with
-the offline evaluator (eval_final/evaluar_mascaras.py, per-image JSON with
-`gt_pct` and `pred_pct`).
+"""Local parity check: runs the REAL handler code path (handler.lambda_handler, with in-memory
+S3/DynamoDB doubles, no AWS calls) on a deterministic sample of validation photos and compares
+`area_corroida_pct` and `nivel_corrosion` with the offline evaluator (per-image JSON with `gt_pct`
+and `pred_pct`).
 
-Sample: N_NEG photos without corrosion (gt_pct == 0) + N_POS with corrosion
-(gt_pct > 0), evenly spaced over the name-sorted list, so it is reproducible.
+Sample: N_NEG photos without corrosion (gt_pct == 0) + N_POS with corrosion (gt_pct > 0), evenly
+spaced over the name-sorted list, so it is reproducible.
 
 Usage (Python 3.11 + the layer versions of numpy/Pillow/onnxruntime):
+python scripts/parity_vs_offline.py --images <valid/images> \
+    --yolo-onnx yolo_final_ep80_1024.onnx --offline-yolo per_conf_0.25.json \
+    --unet-onnx unet_final_1024.onnx      --offline-unet per_conf_0.5.json --threads 2
 
-    python scripts/parity_vs_offline.py --images <valid/images> \\
-        --yolo-onnx yolo_final_ep80_1024.onnx --offline-yolo per_conf_0.25.json \\
-        --unet-onnx unet_final_1024.onnx      --offline-unet per_conf_0.5.json \\
-        --threads 2
-
-Prints, per model: median / p95 / max of |handler % - offline %| in
-percentage points, level agreement (ISO 10289 levels of `_calcular_nivel`
-applied to both percentages) and the local CPU time per photo.
+Prints, per model: median / p95 / max of |handler % - offline %| in percentage points, level
+agreement (ISO 10289 levels of `_calcular_nivel` on both percentages) and local CPU time per photo.
 """
 import argparse
 import base64

@@ -1,56 +1,19 @@
-"""
-CorriaStorageStack — DynamoDB tables and S3 bucket.
+"""CorriaStorageStack: DynamoDB tables and S3 buckets.
 
-Structural changes vs. the source system:
-
-1. `usuarios` table: same shape as source, minus the `empresa` field (that
-   field is dropped at the application layer — the table schema itself only
-   declares key/GSI attributes, so there is nothing to remove there). Two
-   GSIs support the multi-empresa RBAC model added on top of this table:
-     - `empresa-index` (HASH empresa_id) — lets non-super_admin roles list
-       only the users of their own empresa without a table scan.
-     - `cognito-sub-index` (HASH cognito_sub) — `id_usuario` (PK, app-
-       generated `USR-<uuid>`) is NOT the same value as `cognito_sub` (the
-       JWT `sub` claim), so any Lambda that needs to resolve "who is calling"
-       from a JWT needs this index instead of a scan.
-
-2. `empresas` table (NEW): PK `id_empresa`, same billing/removal policy as
-   the other tables here. Holds the multi-tenant company records; every
-   non-super_admin user's `empresa_id` must reference a row in this table.
-
-3. `bloques` table (NEW): PK `id_bloque` + GSI `empresa_id-index` (HASH
-   empresa_id). One-level hierarchy empresa → bloque → punto → medición: a
-   bloque is a folder inside an empresa; puntos reference it through an
-   optional `bloque_id` attribute. Mirrored in S3 as the key prefix
-   `empresas/{empresa_id}/{bloque_id|sin-bloque}/{id_punto}/...`.
-
-4. `puntos` + `mediciones` are FUSED into a single table
-   (`fused_puntos_mediciones`). Partition key `id_punto`; sort key `sk`:
-     - point (parent) records use sk = "METADATA"
-     - medición (child) records use sk = "MED#{timestamp}"
-   Three GSIs are migrated as-is from the source tables (exact names/types
-   pulled from `aws dynamodb describe-table` against the source account):
-     - ClaveLogicaIndex        (HASH clave_logica)            — from puntos
-     - nivel-timestamp-index   (HASH nivel_corrosion, RANGE timestamp) — from mediciones
-     - tipo-timestamp-index    (HASH tipo_registro,  RANGE timestamp) — from mediciones
-   Plus one NEW GSI added for this migration:
-     - usuario-timestamp-index (HASH usuario_id, RANGE timestamp)
-       Populated with `creado_por_id` on parent/punto records and
-       `tomado_por_id` on child/medición records — both aliased into the
-       common `usuario_id` attribute at write time by the Lambda handlers.
-       Point records did not previously carry a `timestamp` attribute (only
-       `fecha_creacion`); the ported Lambda code now also writes `timestamp`
-       on point records so they participate in this GSI's sort key.
-
-5. `models_bucket` (NEW): private, versioned bucket for the ONNX models
-   (`unet/<file>.onnx`, plus `yolo/<file>.onnx` while YOLO is being timed).
-   The U-Net ONNX (~98 MB) does not fit in the Lambda: the dependency layer
-   already weighs ~131 MB of the 250 MB unzipped limit, so the inference
-   function downloads the model from here at cold start (see lambda_src/
-   inference/model_store.py and docs/runbook_unet.md). Separate from the images bucket
-   on purpose: different lifecycle (a handful of large immutable objects),
-   no CORS, no presigned URLs, and api-mediciones holds read access to the
-   whole images bucket, which must never include model weights.
+- `usuarios`: GSIs `empresa-index` (list a company's users without a scan) and `cognito-sub-index`
+  (`id_usuario` is not the JWT `sub`, so resolving the caller needs this index).
+- `empresas`: PK `id_empresa`; multi-tenant company records.
+- `bloques`: PK `id_bloque` + GSI `empresa_id-index`; a block is a folder inside a company.
+- Fused points+measurements table: PK `id_punto`, SK `sk` ("MED#{timestamp}" for measurements; an
+  old "METADATA" point record may exist). GSIs: ClaveLogicaIndex, nivel-timestamp-index,
+  tipo-timestamp-index and usuario-timestamp-index (HASH usuario_id, RANGE timestamp).
+- Images bucket: `empresas/{empresa_id}/{bloque_id}/...` and `uploads/`.
+- `models_bucket`: private, versioned, for the ONNX models (`unet/`, `yolo/`, `placa/`). The U-Net
+  (~98 MB) does not fit in the Lambda (the dependency layer takes ~131 MB of the 250 MB unzipped
+  limit), so inference downloads it at cold start (lambda_src/inference/model_store.py,
+  docs/runbook_unet.md). Separate from the images bucket on purpose: different lifecycle, no CORS,
+  no presigned URLs, and api-mediciones can read the whole images bucket, which must never include
+  model weights.
 """
 from aws_cdk import (
     Stack,
@@ -66,7 +29,7 @@ class CorriaStorageStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
-        # ── usuarios table ───────────────────────────────────────────────
+        # ── usuarios table ──
         self.usuarios_table = dynamodb.Table(
             self,
             "UsuariosTable",
@@ -80,21 +43,20 @@ class CorriaStorageStack(Stack):
             partition_key=dynamodb.Attribute(name="email", type=dynamodb.AttributeType.STRING),
             projection_type=dynamodb.ProjectionType.ALL,
         )
-        # RBAC multi-empresa: lista de usuarios de una empresa sin escanear.
+        # List a company's users without a scan.
         self.usuarios_table.add_global_secondary_index(
             index_name="empresa-index",
             partition_key=dynamodb.Attribute(name="empresa_id", type=dynamodb.AttributeType.STRING),
             projection_type=dynamodb.ProjectionType.ALL,
         )
-        # RBAC multi-empresa: resolver el ítem de usuario a partir del `sub`
-        # del JWT (id_usuario != cognito_sub, ver docstring del módulo).
+        # Resolve the user item from the JWT `sub` (id_usuario != cognito_sub, see the module docstring).
         self.usuarios_table.add_global_secondary_index(
             index_name="cognito-sub-index",
             partition_key=dynamodb.Attribute(name="cognito_sub", type=dynamodb.AttributeType.STRING),
             projection_type=dynamodb.ProjectionType.ALL,
         )
 
-        # ── empresas table (NEW) ─────────────────────────────────────────
+        # ── empresas table ──
         self.empresas_table = dynamodb.Table(
             self,
             "EmpresasTable",
@@ -104,10 +66,8 @@ class CorriaStorageStack(Stack):
             removal_policy=RemovalPolicy.RETAIN,
         )
 
-        # ── bloques table (NEW) ──────────────────────────────────────────
-        # Jerarquía de UN nivel: empresa → bloque → punto → medición. Un
-        # bloque es una "carpeta" dentro de una empresa; los puntos lo
-        # referencian por `bloque_id` (opcional). Sin anidamiento.
+        # ── bloques table ──
+        # One level: company -> block, no nesting. A block is a "folder" inside a company.
         self.bloques_table = dynamodb.Table(
             self,
             "BloquesTable",
@@ -116,15 +76,14 @@ class CorriaStorageStack(Stack):
             billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
             removal_policy=RemovalPolicy.RETAIN,
         )
-        # Listar los bloques de una empresa sin escanear (GET /bloques para
-        # roles con alcance de empresa).
+        # List a company's blocks without a scan (GET /bloques for company-scoped roles).
         self.bloques_table.add_global_secondary_index(
             index_name="empresa_id-index",
             partition_key=dynamodb.Attribute(name="empresa_id", type=dynamodb.AttributeType.STRING),
             projection_type=dynamodb.ProjectionType.ALL,
         )
 
-        # ── fused puntos + mediciones table ─────────────────────────────
+        # ── fused points + measurements table ──
         self.puntos_mediciones_table = dynamodb.Table(
             self,
             "PuntosMedicionesTable",
@@ -135,14 +94,14 @@ class CorriaStorageStack(Stack):
             removal_policy=RemovalPolicy.RETAIN,
         )
 
-        # Migrated from source `corria-puntos` (ClaveLogicaIndex).
+        # ClaveLogicaIndex
         self.puntos_mediciones_table.add_global_secondary_index(
             index_name="ClaveLogicaIndex",
             partition_key=dynamodb.Attribute(name="clave_logica", type=dynamodb.AttributeType.STRING),
             projection_type=dynamodb.ProjectionType.ALL,
         )
 
-        # Migrated from source `corria-mediciones` (nivel-timestamp-index).
+        # nivel-timestamp-index
         self.puntos_mediciones_table.add_global_secondary_index(
             index_name="nivel-timestamp-index",
             partition_key=dynamodb.Attribute(name="nivel_corrosion", type=dynamodb.AttributeType.NUMBER),
@@ -150,7 +109,7 @@ class CorriaStorageStack(Stack):
             projection_type=dynamodb.ProjectionType.ALL,
         )
 
-        # Migrated from source `corria-mediciones` (tipo-timestamp-index).
+        # tipo-timestamp-index
         self.puntos_mediciones_table.add_global_secondary_index(
             index_name="tipo-timestamp-index",
             partition_key=dynamodb.Attribute(name="tipo_registro", type=dynamodb.AttributeType.STRING),
@@ -158,7 +117,7 @@ class CorriaStorageStack(Stack):
             projection_type=dynamodb.ProjectionType.ALL,
         )
 
-        # NEW: reverse lookup by user (added in this migration).
+        # Reverse lookup by user.
         self.puntos_mediciones_table.add_global_secondary_index(
             index_name="usuario-timestamp-index",
             partition_key=dynamodb.Attribute(name="usuario_id", type=dynamodb.AttributeType.STRING),
@@ -166,10 +125,8 @@ class CorriaStorageStack(Stack):
             projection_type=dynamodb.ProjectionType.ALL,
         )
 
-        # ── images bucket ────────────────────────────────────────────────
-        # Replicates the source bucket's configuration exactly: full public
-        # access block, AES256 default encryption, and CORS restricted to
-        # known frontend origins.
+        # ── images bucket ──
+        # Full public access block, AES256 default encryption, CORS restricted to known frontend origins.
         self.images_bucket = s3.Bucket(
             self,
             "ImagesBucket",
@@ -182,9 +139,8 @@ class CorriaStorageStack(Stack):
             ),
             encryption=s3.BucketEncryption.S3_MANAGED,
             removal_policy=RemovalPolicy.RETAIN,
-            # Subidas directas de la web (POST prefirmado, prefijo `uploads/`):
-            # la inferencia las borra al terminar; si el usuario sube la foto y
-            # nunca llama a POST /medicion, esto evita que queden para siempre.
+            # Direct web uploads (presigned POST, `uploads/` prefix): inference deletes them when done; this
+            # expires the ones left if the user uploads a photo but never calls POST /medicion.
             lifecycle_rules=[
                 s3.LifecycleRule(
                     id="expirar-subidas-temporales",
@@ -193,18 +149,14 @@ class CorriaStorageStack(Stack):
                     abort_incomplete_multipart_upload_after=Duration.days(1),
                 )
             ],
-            # POST ya estaba permitido desde estos mismos orígenes: es el que usa
-            # el navegador para el POST prefirmado de fotos grandes.
+            # POST is the method the browser uses for the presigned POST of large photos.
             cors=[
                 s3.CorsRule(
                     allowed_methods=[s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.POST],
                     allowed_origins=[
                         "http://localhost:5173",
-                        # 2026-08-18: el frontend real ya existe (era un TODO)
-                        # -- sin este origen, cualquier `fetch(url_imagen)`
-                        # desde la app en producción fallaba por CORS. Esto
-                        # rompía la descarga de imágenes (necesita leer los
-                        # bytes vía fetch, no solo mostrarlas en un <img>).
+                        # Production frontend origin: without it any `fetch(url_imagen)` from the app fails on CORS, which
+                        # breaks image downloads (they read the bytes via fetch, not just <img>).
                         "https://computer-vision-corrosion-steel.vercel.app",
                         "https://computer-vision-corrosion-steel-noriega1974s-projects.vercel.app",
                     ],
@@ -214,10 +166,9 @@ class CorriaStorageStack(Stack):
             ],
         )
 
-        # ── models bucket (U-Net ONNX) ───────────────────────────────────
-        # Versioned so an overwritten/deleted model can be recovered, and
-        # SSL-only. Nothing in the app writes here: the owner uploads the
-        # ONNX by hand (runbook) and the inference Lambda only reads it.
+        # ── models bucket (ONNX) ──
+        # Versioned so an overwritten/deleted model can be recovered, and SSL-only. Nothing in the app writes
+        # here: the ONNX is uploaded by hand (runbook) and the inference Lambda only reads it.
         self.models_bucket = s3.Bucket(
             self,
             "ModelsBucket",

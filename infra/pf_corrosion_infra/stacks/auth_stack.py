@@ -1,19 +1,10 @@
-"""
-CorriaAuthStack — Cognito User Pool.
+"""CorriaAuthStack: Cognito User Pool (email as username, password policy) with four groups:
+super_admin (precedence 0), admin, tecnico, cliente.
 
-Same shape as the source system (email as the username attribute, password
-policy) plus one addition for the multi-empresa RBAC model: a fourth group,
-`super_admin` (precedence 0, NUEVO), on top of the existing admin/tecnico/
-cliente groups.
-
-No Cognito custom attribute for `empresa_id`. DynamoDB (`usuarios` table) is
-the single source of truth for a user's empresa_id — every Lambda resolves
-it from `cognito_sub` via the `cognito-sub-index` GSI (see
-api_usuarios/handler.py `_usuario_actual`). Duplicating it into a Cognito
-custom attribute would create two sources of truth for the same value that
-can drift out of sync, and Cognito custom attributes are irreversible once
-created on a real User Pool — not worth the risk for a field DynamoDB
-already owns.
+No Cognito custom attribute for `empresa_id`: the DynamoDB `usuarios` table is the single source of
+truth, resolved from `cognito_sub` via the `cognito-sub-index` GSI (api_usuarios `_usuario_actual`).
+Duplicating it would create two sources that can drift, and custom attributes are irreversible once
+created on a real User Pool.
 """
 from aws_cdk import (
     Stack,
@@ -56,9 +47,8 @@ class CorriaAuthStack(Stack):
             generate_secret=False,
         )
 
-        # Groups implement the multi-empresa RBAC model. `super_admin` is
-        # the only role that spans every empresa; precedence 0 means it wins
-        # over any other group a user might also carry.
+        # Groups implement the multi-company RBAC model. `super_admin` is the only role that spans every
+        # company; precedence 0 makes it win over any other group a user may carry.
         cognito.CfnUserPoolGroup(
             self,
             "SuperAdminGroup",

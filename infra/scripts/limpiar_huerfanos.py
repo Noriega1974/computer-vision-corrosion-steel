@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
-"""
-pf-corrosion — Limpieza puntual de huérfanos que detecta detectar_huerfanos.py.
+"""One-off cleanup of the orphans reported by detectar_huerfanos.py.
 
-SIMULACIÓN POR DEFECTO: sin --aplicar solo imprime lo que haría y no escribe nada.
-Con --aplicar borra EXCLUSIVAMENTE:
-  1. Filas de idempotencia `IDEM#<imagen_key>` (estado 'listo') cuya id_medicion ya
-     no existe como medición, en la tabla puntos-mediciones.
-  2. Objetos S3 de 0 bytes cuya clave termina en "/" y es el marcador de una zona
-     (`empresas/{e}/`) o de un punto (`empresas/{e}/{b}/`) que ya no existe.
-Además rellena `idem_key` en las mediciones vivas que no lo tienen (se deduce de su
-fila IDEM), para que al borrarlas también se borre su fila. Es solo un atributo
-nuevo: no modifica ningún otro campo.
-Nunca toca mediciones, objetos reales de S3, empresas, bloques ni usuarios.
+DRY RUN BY DEFAULT: without --aplicar it only prints what it would do and writes nothing.
+With --aplicar it deletes EXCLUSIVELY:
+1. Idempotency rows `IDEM#<imagen_key>` ("listo") whose id_medicion no longer exists as a
+   measurement, in the points-measurements table.
+2. 0-byte S3 objects whose key ends in "/" and is the marker of a zone (`empresas/{e}/`) or point
+   (`empresas/{e}/{b}/`) that no longer exists.
+It also backfills `idem_key` on live measurements that lack it (derived from their IDEM row) so
+deleting them also deletes their row; this adds one attribute and changes no other field.
+Never touches measurements, real S3 objects, companies, blocks or users.
 
-Uso (el objetivo es siempre explícito; se verifica la cuenta AWS antes de leer):
-  python scripts/limpiar_huerfanos.py --profile <perfil> --expected-account <id12> \
-      --bucket <bucket> [--region us-east-1]            # simulación
-  python scripts/limpiar_huerfanos.py ... --aplicar     # ejecuta
-Códigos de salida: 0 = ok (también en simulación), 1 = error.
+Usage (the target is always explicit; the AWS account is verified before reading):
+python scripts/limpiar_huerfanos.py --profile <profile> --expected-account <id12> \
+    --bucket <bucket> [--region us-east-1]        # dry run
+python scripts/limpiar_huerfanos.py ... --aplicar  # apply
+Exit codes: 0 = ok (also on dry run), 1 = error.
 """
 from __future__ import annotations
 
@@ -36,7 +34,7 @@ CAMPOS_MEDICIONES_LIMPIEZA = ("id_punto", "sk", "id_medicion", "estado", "idem_k
 
 
 def planificar(dynamodb_resource, s3_client, cfg: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
-    """Solo lectura: calcula qué se borraría y qué atributos se rellenarían."""
+    """Read-only: compute what would be deleted and which attributes would be backfilled."""
     empresas = det._scan_all(dynamodb_resource.Table(cfg["tabla_empresas"]), ("id_empresa",))
     bloques = det._scan_all(dynamodb_resource.Table(cfg["tabla_bloques"]), ("id_bloque",))
     items_pm = det._scan_all(dynamodb_resource.Table(cfg["tabla_mediciones"]), CAMPOS_MEDICIONES_LIMPIEZA)
@@ -53,7 +51,7 @@ def planificar(dynamodb_resource, s3_client, cfg: dict[str, str]) -> dict[str, l
         if size == 0 and det.marcador_huerfano(key, ids_empresas, ids_bloques):
             marcadores.append({"key": key})
 
-    # Mediciones vivas sin idem_key cuya fila IDEM 'listo' las referencia.
+    # Live measurements without idem_key that a "listo" IDEM row references.
     por_medicion = {
         str(it.get("id_medicion")): it for it in items_pm
         if str(it.get("id_punto", "")).startswith(det.PREFIJO_IDEM) and it.get("sk") == "IDEM"
@@ -68,7 +66,7 @@ def planificar(dynamodb_resource, s3_client, cfg: dict[str, str]) -> dict[str, l
             backfill.append({"id_punto": it["id_punto"], "sk": it["sk"], "id_medicion": it.get("id_medicion"),
                              "idem_key": str(fila["id_punto"])[len(det.PREFIJO_IDEM):]})
 
-    # Salvaguarda: sin ninguna zona ni punto, todo marcador parecería huérfano.
+    # Safeguard: with no zone or point at all, every marker would look orphaned.
     if marcadores and not ids_empresas and not ids_bloques:
         raise RuntimeError("Las tablas empresas y bloques están vacías pero hay marcadores en S3: "
                            "se aborta por seguridad (¿tablas o bucket equivocados?)")
@@ -89,8 +87,7 @@ def formatear_plan(plan: dict[str, list], aplicar: bool) -> str:
 
 
 def aplicar_plan(dynamodb_resource, s3_client, cfg: dict[str, str], plan: dict[str, list]) -> dict[str, int]:
-    """Ejecuta el plan. Las filas IDEM se borran solo si siguen 'listo' con la misma
-    id_medicion (no pisa un reclamo nuevo); el backfill solo si aún no hay idem_key."""
+    """Run the plan. IDEM rows are deleted only if still "listo" with the same id_medicion (never overrides a new claim); the backfill only if idem_key is still absent."""
     tabla = dynamodb_resource.Table(cfg["tabla_mediciones"])
     hecho = {"idem": 0, "marcadores": 0, "backfill": 0, "omitidos": 0}
 
@@ -158,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
             hecho = aplicar_plan(ddb, s3, cfg, plan)
             print(f"Hecho: {hecho['idem']} filas IDEM, {hecho['marcadores']} marcadores, "
                   f"{hecho['backfill']} idem_key rellenadas, {hecho['omitidos']} omitidas por cambio concurrente.")
-    except Exception as e:  # noqa: BLE001 - cualquier fallo es exit 1
+    except Exception as e:  # noqa: BLE001 - any failure is exit 1
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
     return 0

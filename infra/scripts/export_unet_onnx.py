@@ -1,27 +1,17 @@
 #!/usr/bin/env python3
-"""
-Exporta la U-Net v9 (checkpoint .pt de train_sem.py) a ONNX y verifica
-numéricamente el resultado contra PyTorch.
+"""Export the U-Net checkpoint (.pt from train_sem.py) to ONNX and check the result numerically against PyTorch.
 
-Herramienta de DESARROLLO: necesita torch y segmentation-models-pytorch
-(entorno conda `corrosion-ml`), que NO van en la Lambda. El .onnx resultante
-(~98 MB) no se versiona en git; vive en
-corrosion-ml/4_corrida3/modelos/ y se sube a S3 a mano (ver
-docs/runbook_unet.md).
+DEVELOPMENT tool: needs torch and segmentation-models-pytorch, which do NOT ship in the Lambda. The
+resulting .onnx (~98 MB) is not versioned in git; it is uploaded to S3 by hand (see docs/runbook_unet.md).
 
-Uso:
-    python scripts/export_unet_onnx.py \\
-        --weights ~/projects/corrosion-ml/4_corrida3/modelos/unet_v9_best.pt \\
-        --out     ~/projects/corrosion-ml/4_corrida3/modelos/unet_v9_1024.onnx \\
-        --check-images foto1.jpg foto2.jpg ...
+Usage:
+python scripts/export_unet_onnx.py --weights <unet.pt> --out <unet.onnx> --check-images a.jpg b.jpg ...
 
-Decisiones:
-  * opset 17: el onnxruntime de la capa de la Lambda (1.16.3) soporta hasta
-    opset 19; un opset mayor falla al cargar (gotcha ya vivido con YOLO).
-  * entrada fija 1x3x1024x1024 (el lienzo de entrenamiento), salida = logits
-    1x1x1024x1024. La normalización y la sigmoide se hacen en el handler
-    (unet_model.py), no dentro del grafo.
-  * dynamo=False: exportador clásico (TorchScript); no requiere onnxscript.
+Decisions:
+* opset 17: the Lambda layer's onnxruntime (1.16.3) supports up to opset 19; a higher one fails to load.
+* fixed 1x3x1024x1024 input (the training canvas); output = logits 1x1x1024x1024. Normalization and
+  sigmoid happen in the handler (unet_model.py), not in the graph.
+* dynamo=False: classic TorchScript exporter; needs no onnxscript.
 """
 import argparse
 import hashlib
@@ -34,7 +24,7 @@ from PIL import Image
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "pf_corrosion_infra" / "lambda_src" / "inference"))
-import unet_model  # noqa: E402  (la misma preparación de entrada que usa la Lambda)
+import unet_model  # noqa: E402  (same input preparation the Lambda uses)
 
 SIZE = unet_model.SIZE
 
@@ -43,7 +33,7 @@ def cargar_modelo_torch(ruta_pt: Path):
     import segmentation_models_pytorch as smp
     import torch
 
-    ck = torch.load(ruta_pt, map_location="cpu", weights_only=False)  # checkpoint propio de confianza
+    ck = torch.load(ruta_pt, map_location="cpu", weights_only=False)  # own trusted checkpoint
     cfg = ck["config"]
     modelo = getattr(smp, cfg["arch"])(encoder_name=cfg["encoder"], encoder_weights=None, in_channels=3, classes=1)
     modelo.load_state_dict(ck["model"])
@@ -63,7 +53,7 @@ def exportar(modelo, salida: Path, opset: int) -> None:
     with torch.no_grad():
         try:
             torch.onnx.export(modelo, torch.zeros(1, 3, SIZE, SIZE), str(salida), dynamo=False, **kwargs)
-        except TypeError:  # torch < 2.5 no tiene el parámetro `dynamo`
+        except TypeError:  # torch < 2.5 has no `dynamo` parameter
             torch.onnx.export(modelo, torch.zeros(1, 3, SIZE, SIZE), str(salida), **kwargs)
 
     import onnx
@@ -72,10 +62,7 @@ def exportar(modelo, salida: Path, opset: int) -> None:
 
 
 def verificar(modelo, ruta_onnx: Path, imagenes: list[Path], umbral: float) -> bool:
-    """Compara PyTorch fp32 (CPU) contra ONNX Runtime en las mismas entradas.
-    Criterio de aceptación: diferencia máxima de probabilidad < 1e-3 y IoU de
-    máscaras >= 0.999 (las diferencias de punto flotante pueden mover un
-    puñado de píxeles pegados al umbral, no más)."""
+    """Compare PyTorch fp32 (CPU) against ONNX Runtime on the same inputs. Pass criteria: max probability difference < 1e-3 and mask IoU >= 0.999 (float differences may move a few pixels at the threshold, no more)."""
     import onnxruntime as ort
     import torch
 
