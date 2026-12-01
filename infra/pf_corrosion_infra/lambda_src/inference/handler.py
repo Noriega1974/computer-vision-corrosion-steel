@@ -104,6 +104,10 @@ class DecimalEncoder(json.JSONEncoder):
     def default(self, obj):
         if isinstance(obj, Decimal):
             return float(obj)
+        # NumPy scalars and arrays: NumPy 2 keeps float32 results that NumPy 1 promoted to float64.
+        tolist = getattr(obj, "tolist", None)
+        if callable(tolist):
+            return tolist()
         return super().default(obj)
 
 
