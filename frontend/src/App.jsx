@@ -87,9 +87,9 @@ export default function App() {
                 <Route path="/usuarios" element={
                   <RoleRoute roles={['super_admin', 'admin', 'tecnico']}><UsersPage /></RoleRoute>
                 } />
-                {/* Own account settings: all 4 roles */}
+                {/* Own account settings: all roles (demo sees a read-only note) */}
                 <Route path="/configuracion" element={
-                  <RoleRoute roles={['super_admin', 'admin', 'tecnico', 'cliente']}><ConfiguracionPage /></RoleRoute>
+                  <RoleRoute roles={['super_admin', 'admin', 'tecnico', 'cliente', 'demo']}><ConfiguracionPage /></RoleRoute>
                 } />
 
                 {/* An unknown route shows a 404 inside the layout, with the sidebar

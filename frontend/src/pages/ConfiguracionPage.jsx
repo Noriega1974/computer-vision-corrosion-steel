@@ -24,6 +24,7 @@ import { RADIO_AVATAR_PORCENTAJE, radioAvatarPx } from '../lib/avatarCrop';
 import Skeleton, { SkeletonLinea, SkeletonCaja } from '../components/Skeleton';
 import PasswordChecklist from '../components/PasswordChecklist';
 import { isPasswordValid } from '../lib/passwordPolicy';
+import { ROL_LABELS, getPrimaryRole, esCuentaDemo } from '../lib/roles';
 
 const AVATAR_COLORS = [
   { value: '#1432A3', label: 'Azul marino' },
@@ -36,20 +37,9 @@ const AVATAR_COLORS = [
   { value: '#64748b', label: 'Gris' },
 ];
 
-const ROL_LABELS = {
-  super_admin: 'Superadministrador',
-  admin: 'Administrador',
-  tecnico: 'Técnico',
-  cliente: 'Cliente',
-};
-
 function obtenerEtiquetaRol(groups = [], rolPerfil = '') {
   if (rolPerfil && ROL_LABELS[rolPerfil]) return ROL_LABELS[rolPerfil];
-  if (groups.includes('super_admin')) return ROL_LABELS.super_admin;
-  if (groups.includes('admin')) return ROL_LABELS.admin;
-  if (groups.includes('tecnico')) return ROL_LABELS.tecnico;
-  if (groups.includes('cliente')) return ROL_LABELS.cliente;
-  return 'Usuario';
+  return ROL_LABELS[getPrimaryRole(groups)] ?? 'Usuario';
 }
 
 const AVATAR_STORAGE_KEY = 'corria-avatar-color';
@@ -505,9 +495,11 @@ export default function ConfiguracionPage() {
   const etiquetaRol = obtenerEtiquetaRol(user?.groups ?? [], perfil?.rol);
   // Cognito groups win; the profile role only applies when there are no groups yet.
   const grupos = user?.groups ?? [];
+  const esDemo = esCuentaDemo(grupos) || (!getPrimaryRole(grupos) && perfil?.rol === 'demo');
   const esSoloCliente =
-    !['super_admin', 'admin', 'tecnico'].some(r => grupos.includes(r)) &&
-    (grupos.includes('cliente') || perfil?.rol === 'cliente');
+    esDemo ||
+    (!['super_admin', 'admin', 'tecnico'].some(r => grupos.includes(r)) &&
+      (grupos.includes('cliente') || perfil?.rol === 'cliente'));
   const nombreZona = perfil?.empresa_nombre || (user?.groups?.includes('super_admin') ? 'Acceso global' : '');
 
   return (
@@ -627,8 +619,20 @@ export default function ConfiguracionPage() {
         </div>
 
 
-        {/* ── 1. My profile and personal info ── */}
+        {/* ── 1. My profile and personal info (hidden for the read-only demo account) ── */}
 
+        {esDemo ? (
+          <div style={sectionStyle}>
+            <SectionHeader
+              icon={IconoUsuario}
+              title="Cuenta de demostración"
+              description="Esta es una cuenta de demostración de solo lectura."
+            />
+            <div style={{ padding: 18, fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              Puedes explorar el panel, la galería, las mediciones, las gráficas y el mapa. El perfil, la foto y la contraseña no se pueden modificar.
+            </div>
+          </div>
+        ) : (
         <div style={sectionStyle}>
           <SectionHeader
             icon={IconoUsuario}
@@ -824,6 +828,7 @@ export default function ConfiguracionPage() {
           </div>
         </div>
 
+        )}
 
         {/* ── 2. Display preferences ── */}
 
@@ -888,8 +893,9 @@ export default function ConfiguracionPage() {
         </div>
 
 
-        {/* ── 3. Security ── */}
+        {/* ── 3. Security (not available for the demo account) ── */}
 
+        {!esDemo && (
         <div style={sectionStyle}>
           <SectionHeader
             icon={IconoCandado}
@@ -925,6 +931,7 @@ export default function ConfiguracionPage() {
             </button>
           </div>
         </div>
+        )}
 
 
         {/* ── 4. System info (2-column grid on desktop, 1 on mobile) ── */}

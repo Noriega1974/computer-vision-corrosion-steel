@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useUsuarioPerfil } from '../hooks/useUsuario';
 import pixelrustLogo from '../assets/pixelrust-logo.png';
 import { radioAvatarPx } from '../lib/avatarCrop';
+import { ROL_LABELS, getPrimaryRole } from '../lib/roles';
 
 const AVATAR_STORAGE_KEY = 'corria-avatar-color';
 const NAME_STORAGE_KEY = 'corria-display-name';
@@ -93,21 +94,6 @@ function getInitials(name = '') {
   return name.slice(0, 2).toUpperCase();
 }
 
-const ROL_LABELS = {
-  super_admin: 'Superadministrador',
-  admin: 'Administrador',
-  tecnico: 'Técnico',
-  cliente: 'Cliente',
-};
-
-function getPrimaryRole(groups = []) {
-  if (groups.includes('super_admin')) return 'super_admin';
-  if (groups.includes('admin')) return 'admin';
-  if (groups.includes('tecnico')) return 'tecnico';
-  if (groups.includes('cliente')) return 'cliente';
-
-  return null;
-}
 
 // ── NAVIGATION ITEM ──
 

@@ -5,9 +5,11 @@ import { useAuth } from '../auth/AuthContext';
 import Sidebar from '../components/Sidebar';
 import PageHeader from '../components/PageHeader';
 import LimiteErrores from '../components/LimiteErrores';
+import { esCuentaDemo } from '../lib/roles';
 
 export default function AppLayout() {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
+  const modoDemo = esCuentaDemo(user?.groups);
   const { pathname } = useLocation();
 
   // Sidebar state, persisted in localStorage
@@ -113,6 +115,21 @@ export default function AppLayout() {
           darkMode={darkMode}
           onToggleDark={alternarOscuro}
         />
+
+        {modoDemo && (
+          <div role="status" style={{
+            padding: '6px 16px',
+            background: 'var(--bg-inset)',
+            borderBottom: '1px solid var(--border)',
+            color: 'var(--text-muted)',
+            fontFamily: 'var(--font-data)',
+            fontSize: 'var(--text-xs)',
+            letterSpacing: '0.04em',
+            textAlign: 'center',
+          }}>
+            Modo demostración: solo lectura.
+          </div>
+        )}
 
         <main style={{
           flex: 1,
