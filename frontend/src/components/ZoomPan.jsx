@@ -11,26 +11,26 @@ const botonStyle = {
 };
 
 /**
- * Marco con zoom y desplazamiento para la foto de la medición.
+ * Zoom and pan frame for the measurement photo.
  *
- * El contenido (foto + máscaras + contorno de la placa) vive en UNA capa que
- * recibe el `transform`, así que todo se acerca junto y nunca se desalinea.
- *  - Botones + / − / restablecer (misma apariencia que los controles del mapa).
- *  - Ctrl + rueda (o pellizco de trackpad) acerca hacia el cursor; la rueda sin
- *    Ctrl sigue desplazando la página. Con `ruedaSinCtrl` (visores modales, donde
- *    no hay página que desplazar) la rueda sola acerca.
- *  - Con zoom, arrastrar con el mouse o el dedo desplaza; dos dedos pellizcan.
+ * Content (photo + masks + plate outline) lives in ONE layer that receives the
+ * `transform`, so everything zooms together and never misaligns.
+ *  - + / − / reset buttons (same look as the map controls).
+ *  - Ctrl + wheel (or trackpad pinch) zooms toward the cursor; the wheel alone keeps
+ *    scrolling the page. With `ruedaSinCtrl` (modal viewers, no page to scroll) the
+ *    wheel alone zooms.
+ *  - When zoomed, dragging with mouse or finger pans; two fingers pinch.
  *
- * Controlado: `vista` y `onVista` los guarda quien lo usa, para que el nivel de
- * zoom se conserve al cambiar entre las pestañas Original y Segmentación.
- * `children` recibe el zoom actual (función) o se pasa tal cual.
+ * Controlled: `vista` and `onVista` are held by the caller so the zoom level survives
+ * switching between the Original and Segmentación tabs.
+ * `children` receives the current zoom (function) or is passed as is.
  */
 export default function ZoomPan({ vista, onVista, style, children, ruedaSinCtrl = false }) {
   const marcoRef = useRef(null);
   const [tam, setTam] = useState({ W: 0, H: 0 });
   const [arrastrando, setArrastrando] = useState(false);
-  const punteros = useRef(new Map());   // pointerId -> {x, y} (coordenadas de pantalla)
-  const gesto = useRef(null);           // pellizco: distancia inicial
+  const punteros = useRef(new Map());   // pointerId -> {x, y} (screen coordinates)
+  const gesto = useRef(null);           // pinch: initial distance
   const vistaRef = useRef(vista);
   const v = tam.W ? limitarVista(vista, tam.W, tam.H) : vista;
   vistaRef.current = v;
@@ -47,8 +47,8 @@ export default function ZoomPan({ vista, onVista, style, children, ruedaSinCtrl 
 
   const aplicar = useCallback((fn) => onVista(fn(vistaRef.current)), [onVista]);
 
-  // Ctrl + rueda: listener NO pasivo para poder cancelar el zoom de la página.
-  // Sin Ctrl no se hace nada y la página sigue desplazándose (salvo `ruedaSinCtrl`).
+  // Ctrl + wheel: NON-passive listener so the page zoom can be cancelled.
+  // Without Ctrl nothing happens and the page keeps scrolling (except `ruedaSinCtrl`).
   useEffect(() => {
     const el = marcoRef.current;
     if (!el) return undefined;
@@ -88,7 +88,7 @@ export default function ZoomPan({ vista, onVista, style, children, ruedaSinCtrl 
     if (punteros.current.size >= 2) {
       const [a, b] = [...punteros.current.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-      // Sin referencia (p. ej. tras soltar un tercer dedo) solo se toma la base.
+      // With no reference (e.g. after lifting a third finger) only the base is taken.
       const factor = gesto.current ? dist / gesto.current : 1;
       gesto.current = dist;
       const cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top;
@@ -100,7 +100,7 @@ export default function ZoomPan({ vista, onVista, style, children, ruedaSinCtrl 
 
   const soltar = (e) => {
     punteros.current.delete(e.pointerId);
-    // Si siguen dos o más dedos, la distancia de referencia se toma de ellos.
+    // If two or more fingers remain, the reference distance is taken from them.
     const quedan = [...punteros.current.values()];
     gesto.current = quedan.length >= 2
       ? Math.hypot(quedan[0].x - quedan[1].x, quedan[0].y - quedan[1].y) || 1
@@ -108,7 +108,7 @@ export default function ZoomPan({ vista, onVista, style, children, ruedaSinCtrl 
     if (punteros.current.size === 0) setArrastrando(false);
   };
 
-  const sinGesto = (e) => e.stopPropagation();  // los botones no inician arrastre
+  const sinGesto = (e) => e.stopPropagation();  // buttons do not start a drag
   const puedeAcercar = v.z < ZOOM_MAX - 1e-6;
   const puedeAlejar = v.z > ZOOM_MIN + 1e-6;
 
@@ -121,7 +121,7 @@ export default function ZoomPan({ vista, onVista, style, children, ruedaSinCtrl 
       onPointerCancel={soltar}
       style={{
         ...style,
-        // Con zoom el dedo arrastra la foto; sin zoom la página sigue desplazándose.
+        // When zoomed a finger drags the photo; unzoomed the page keeps scrolling.
         touchAction: v.z > ZOOM_MIN ? 'none' : 'pan-y',
         cursor: v.z > ZOOM_MIN ? (arrastrando ? 'grabbing' : 'grab') : 'default',
         userSelect: 'none',

@@ -69,4 +69,13 @@ npx aws-cdk deploy --all
 
 After the first deploy, upload your ONNX model files to the models bucket (`pf-corrosion-models-<ACCOUNT_ID>`) under the prefixes and names defined in `compute_stack.py`. The trained weights are not published in this repository; the scripts in `scripts/` show how a trained checkpoint is exported to ONNX.
 
-Do not modify the `layer/` folder after deploying: CDK hashes its contents, and any change replaces the layer.
+Do not modify the `layer/` folder after deploying: CDK hashes its contents, and any change replaces the layer. The inference function's own asset excludes `layer/` and `__pycache__`; without that exclude the wheels would be packaged twice and the function plus layer would exceed Lambda's 250 MB unzipped limit.
+
+## Demo account
+
+A public, strictly read-only visitor account (`demo` Cognito group, `rol: demo`).
+
+- Every API handler rejects any non-read request from the `demo` role with 403, including `PUT /usuarios/me`. Reads have the same company scope as `cliente`. No API route can create or promote a `demo` user.
+- A Pre Token Generation trigger (`lambda_src/demo_token`, event version V2_0, Cognito Essentials plan) removes the `aws.cognito.signin.user.admin` scope from demo access tokens, so the account cannot change its password or attributes directly against Cognito.
+- The existing daily job checks that the demo user is enabled, in its group and with its email, and resets its password when deployed with `-c demo_email=<email> -c demo_password=<password>`.
+- `scripts/crear_demo.py` seeds a "Demo" company with anonymized copies of the test plates and creates the demo user (dry run by default; the AWS account is verified first).

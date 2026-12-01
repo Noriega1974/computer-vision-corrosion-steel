@@ -1,57 +1,25 @@
-"""
-pf-corrosion - Lambda de inferencia (U-Net final ONNX; YOLOv8n-seg ONNX solo
-para la medicion comparativa de latencia).
+"""pf-corrosion inference Lambda: U-Net (final) or YOLOv8n-seg ONNX, picked by MODEL_TYPE / MODEL_KEY.
 
-El modelo se elige por configuracion: MODEL_TYPE ("yolo" | "unet") y MODEL_KEY
-(clave S3 del ONNX en el bucket de modelos, MODEL_BUCKET). Ningun modelo va
-empaquetado en la Lambda: model_store.py lo baja a /tmp una vez por arranque en
-frio (ver yolo_model.py, unet_model.py y docs/runbook_unet.md). Ambos devuelven
-el mismo contrato de respuesta y los niveles ISO 10289 de _calcular_nivel. El
-area es la de la foto completa, salvo en la U-Net con el separador de placa
-habilitado (PLATE_MODEL_KEY, ver placa_model.py): entonces es el % sobre la
-placa, con la foto completa como respaldo (campo `area_base`).
+No model is packaged in the Lambda: model_store.py downloads the ONNX from the models bucket
+to /tmp once per cold start. Both models return the same response contract and the ISO 10289
+levels of _calcular_nivel. The area is measured on the whole photo, except for the U-Net with
+the plate separator enabled (PLATE_MODEL_KEY), where it is measured on the plate (`area_base`).
 
-Recibe una imagen -- en base64 (`imagen_base64`, app movil) o ya subida a S3
-(`imagen_key`, web, ver abajo) -- + el `bloque_id` de un bloque YA EXISTENTE
-(elegido por el usuario de una lista), corre inferencia ONNX, guarda imagen
-+ resultado en S3 y registra la medición en DynamoDB. Ya no se crea (ni se
-resuelve por clave lógica) ningún punto/bloque al subir una foto -- el
-bloque tiene que existir de antes (ver POST/PUT /bloques en
-api_puntos/handler.py).
+Input: an image, either base64 (`imagen_base64`, mobile app) or already uploaded to S3
+(`imagen_key`, web), plus the `bloque_id` of an EXISTING block. The image and result go to S3
+and the measurement to DynamoDB (merged points+measurements table, `id_punto` = block id,
+`sk` = "MED#{timestamp}").
 
-Almacenamiento: tabla fusionada puntos+mediciones (ver CorriaStorageStack).
-Cada medición se escribe con `id_punto` = el `id_bloque` validado (mismo
-atributo de siempre, ahora con forma `BLQ-...` en vez de `PT-...` -- la
-tabla no le da ningún significado especial a ese valor, es solo un string)
-y `sk = "MED#{timestamp}"`. Ya no se escribe ningún ítem con `sk="METADATA"`
-desde esta Lambda -- esa fila vive en la tabla `bloques`, no acá.
+Security: write access to the merged table and the image bucket; read-only on `usuarios` (role
+and empresa_id of the uploader) and `bloques`. No Cognito permissions. `empresa_id` always comes
+from the validated block, never from the body. Role `cliente` cannot upload (403).
 
-Seguridad: esta función tiene permisos sobre la tabla fusionada y el bucket
-S3 de imágenes, más un grant de SOLO LECTURA sobre la tabla de usuarios
-(RBAC multi-empresa: necesita resolver el rol/empresa_id de quien sube la
-medición) y sobre la tabla `bloques` (validar el bloque elegido) — sigue sin
-tener ningún permiso de Cognito ni de escritura sobre `usuarios` (a
-diferencia del sistema original, que le otorgaba permisos de más).
+Large photos: Lambda/API Gateway reject ~6 MB bodies, so the web asks POST /medicion/upload-url
+for a presigned S3 POST (up to 50 MB), uploads to `uploads/{sub}/{uuid}.{ext}` and then calls
+POST /medicion with `imagen_key`. The key is only accepted under the caller's own prefix.
+Leftover temporary objects expire through the bucket lifecycle rule.
 
-RBAC multi-empresa: `empresa_id` de cada medición se resuelve SIEMPRE del
-bloque validado (nunca de un campo del body). El rol `cliente` no puede
-subir mediciones (403) — solo super_admin/admin/tecnico. El bloque elegido
-debe pertenecer a la empresa de quien sube (o el que sube es super_admin) y
-estar activo (ver _validar_bloque).
-
-Fotos grandes: Lambda/API Gateway rechazan cuerpos de ~6 MB (una foto de
-celular en base64 ya los supera). La web pide a POST /medicion/upload-url un
-POST prefirmado de S3, sube la foto directo al bucket bajo
-`uploads/{sub}/{uuid}.{ext}` (hasta 50 MB, lo impone S3 con la politica) y luego
-llama POST /medicion con `imagen_key`. La clave solo se acepta si cuelga del
-prefijo del propio usuario. El objeto temporal se borra al terminar (la copia
-definitiva es el JPEG re-codificado de abajo); lo que quede huerfano lo expira
-la regla de ciclo de vida del bucket (storage_stack.py).
-
-Layout S3: `empresas/{empresa_id}/{bloque_id}/{id_medicion}[_thumb].jpg|.json`.
-Reemplaza el viejo `raw/{id_punto}/...` + `resultados/{id_punto}/...`; las
-keys anteriores NO se migran — cada medición guarda las suyas en DynamoDB y
-ningún consumidor deriva una key de otra por string.
+S3 layout: `empresas/{empresa_id}/{bloque_id}/{id_medicion}[_thumb].jpg|.json`.
 """
 import base64
 import io
@@ -88,10 +56,9 @@ TABLA_BLOQUES = os.environ["TABLA_BLOQUES"]
 TABLA_EMPRESAS = os.environ["TABLA_EMPRESAS"]
 REGION = os.environ["REGION"]
 
-_primera_inferencia = True  # True hasta que este contenedor atiende su 1a foto
+_primera_inferencia = True  # True until this container serves its first photo
 
-# SigV4 explicito: el POST prefirmado (generate_presigned_post) con las
-# credenciales temporales del rol lo necesita para quedar firmado en us-east-1.
+# Explicit SigV4: a presigned POST signed with the role temporary credentials needs it in us-east-1.
 s3 = boto3.client("s3", region_name=REGION, config=Config(signature_version="s3v4"))
 dynamodb = boto3.resource("dynamodb", region_name=REGION)
 tabla_mediciones = dynamodb.Table(TABLA_MEDICIONES)
@@ -100,20 +67,18 @@ tabla_bloques = dynamodb.Table(TABLA_BLOQUES)
 tabla_empresas = dynamodb.Table(TABLA_EMPRESAS)
 
 
-# Pillow avisa por encima de MAX_IMAGE_PIXELS y lanza DecompressionBombError por
-# encima del doble (por defecto ~89 MP / ~178 MP). Una foto de celular de 200 MP
-# es legitima: subimos el limite (el doble = 500 MP sigue protegiendo de bombas).
+# Pillow warns above MAX_IMAGE_PIXELS and raises DecompressionBombError above twice that. A 200 MP
+# phone photo is legitimate, so the limit is raised (twice 500 MP still blocks decompression bombs).
 Image.MAX_IMAGE_PIXELS = 250_000_000
-# Por encima de este tamano un JPEG se decodifica a media resolucion
-# (Image.draft): a 200 MP serian ~600 MB por copia y el handler llega a tener
-# 3-4 copias a la vez mas el modelo (~1,2 GB) en 3008 MB. Las fotos normales
-# (<= 100 MP) NO se tocan: la entrada de los modelos es identica al evaluador.
+# Above this size a JPEG is decoded at reduced resolution (Image.draft): at 200 MP each copy would
+# be ~600 MB and the handler holds 3-4 copies plus the model (~1.2 GB) in 3008 MB. Photos up to
+# 100 MP are untouched, so model input matches the offline evaluator.
 MAX_PIXELES_SIN_REDUCIR = 100_000_000
 
-MAX_BYTES_FOTO = 50 * 1024 * 1024        # tope de la foto subida (50 MB)
+MAX_BYTES_FOTO = 50 * 1024 * 1024  # max uploaded photo size (50 MB)
 PREFIJO_SUBIDAS = "uploads"
-EXPIRA_SUBIDA_S = 600                     # vigencia del POST prefirmado
-EXTENSIONES = {                           # content-type permitido -> extension
+EXPIRA_SUBIDA_S = 600  # presigned POST validity
+EXTENSIONES = {  # allowed content-type -> extension
     "image/jpeg": "jpg",
     "image/png": "png",
     "image/webp": "webp",
@@ -123,7 +88,7 @@ EXTENSIONES = {                           # content-type permitido -> extension
 _CLAVE_SUBIDA = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
-# ── Helpers de tipo ─────────────────────────────────────────────────────────
+# ── Type helpers ──
 
 def floats_to_decimal(obj):
     if isinstance(obj, list):
@@ -154,15 +119,14 @@ def _respuesta(codigo: int, cuerpo: dict) -> dict:
 
 
 def _claims(event: dict) -> dict:
-    """Extrae los claims del JWT desde el contexto del autorizador Cognito."""
+    """Claims of the JWT from the Cognito authorizer context."""
     return event.get("requestContext", {}).get("authorizer", {}).get("claims", {})
 
 
 def _resolver_usuario_actual(event: dict) -> dict | None:
-    """Resuelve el ítem completo (rol, empresa_id, id_usuario, ...) del
-    usuario autenticado a partir de `sub` (claim del JWT), vía el GSI
-    cognito-sub-index de la tabla `usuarios`. Replicado igual en
-    api_usuarios/handler.py — no hay módulo compartido entre lambdas."""
+    """Full `usuarios` item (role, empresa_id, id_usuario, ...) of the caller, by JWT `sub`, via the
+    cognito-sub-index GSI. Same code as api_usuarios/handler.py (no shared module between lambdas).
+    """
     sub = _claims(event).get("sub", "")
     if not sub:
         return None
@@ -176,9 +140,7 @@ def _resolver_usuario_actual(event: dict) -> dict | None:
 
 
 def _usuario_actual(event: dict) -> dict | None:
-    """Memoiza `_resolver_usuario_actual` por invocación (en el propio event):
-    el gate de cuenta inactiva y la ruta llaman a esto en la misma petición y
-    así la tabla `usuarios` se lee una sola vez."""
+    """Memoize `_resolver_usuario_actual` per invocation (on the event) so `usuarios` is read once."""
     if not isinstance(event, dict):
         return _resolver_usuario_actual(event)
     if "_usuario_actual_cache" not in event:
@@ -186,20 +148,48 @@ def _usuario_actual(event: dict) -> dict | None:
     return event["_usuario_actual_cache"]
 
 
-# ── Cuenta o afiliación desactivada ──────────────────────────────────────────
-# Copia idéntica en api_mediciones, api_puntos e inference (no hay módulo
-# compartido entre lambdas): si cambia una, cambian las tres.
+# ── Read-only demo role ──
+# Same code in api_usuarios, api_puntos, api_mediciones and inference (no shared module): keep the four in sync.
+
+ROL_DEMO = "demo"
+MENSAJE_DEMO_SOLO_LECTURA = "La cuenta de demostración es de solo lectura"
+
+
+def _es_demo_por_claims(event: dict) -> bool:
+    """True if the JWT `cognito:groups` claim lists `demo` (string "demo", "[a demo]", "a,demo" or a list)."""
+    try:
+        grupos = _claims(event).get("cognito:groups", "")
+    except Exception:
+        return True  # unreadable claims on a write: fail closed
+    if isinstance(grupos, (list, tuple, set)):
+        nombres = [str(g) for g in grupos]
+    else:
+        nombres = re.split(r"[\s,\[\]]+", str(grupos or ""))
+    return ROL_DEMO in {n.strip("\"'") for n in nombres}
+
+
+def _rechazo_demo(event: dict) -> dict | None:
+    """403 for a demo caller on every inference route (all of them write or re-analyze), detected by JWT group or by the `usuarios` row."""
+    if _es_demo_por_claims(event):
+        return _respuesta(403, {"error": MENSAJE_DEMO_SOLO_LECTURA})
+    usuario = _usuario_actual(event)
+    if usuario and usuario.get("rol") == ROL_DEMO:
+        return _respuesta(403, {"error": MENSAJE_DEMO_SOLO_LECTURA})
+    return None
+
+
+# ── Deactivated account or affiliation ──
+# Same code in api_mediciones, api_puntos and inference (no shared module): keep the three in sync.
 
 MENSAJE_CUENTA_DESACTIVADA = "Tu cuenta está desactivada. Pide ayuda a un administrador"
 MENSAJE_AFILIACION_DESACTIVADA = "Tu afiliación está desactivada. Pide ayuda a un administrador"
 
 
 def _rechazo_cuenta_inactiva(creador: dict | None) -> dict | None:
-    """403 si el usuario (`activo=false`) o su afiliación (`activa=false`)
-    fue desactivado; None si puede continuar. super_admin y quien no tiene
-    registro quedan fuera: lo segundo lo resuelve cada ruta con su propio
-    chequeo de rol. Sin esto un token todavía vigente seguiría operando hasta
-    que Cognito lo expire."""
+    """403 if the user (`activo=false`) or their affiliation (`activa=false`) was deactivated, else
+    None. super_admin and users without a record are skipped (each route checks the role itself).
+    Without this, a still-valid token would keep working until Cognito expires it.
+    """
     if not creador or creador.get("rol") == "super_admin":
         return None
     if creador.get("activo") is False:
@@ -217,24 +207,19 @@ MENSAJE_ROL_SIN_SUBIDA = "Tu rol no puede subir mediciones. Pide ayuda a un admi
 
 
 def _rechazo_subida(creador: dict | None) -> dict | None:
-    """Subir fotos es solo de super_admin/admin/tecnico y de cuentas activas.
-    Lista blanca: un usuario sin registro o con un rol desconocido no sube."""
+    """Only super_admin/admin/tecnico with an active account upload. Allowlist: unknown roles cannot."""
     if not creador or creador.get("rol") not in ROLES_QUE_SUBEN:
         return _respuesta(403, {"error": MENSAJE_ROL_SIN_SUBIDA})
     return _rechazo_cuenta_inactiva(creador)
 
 
-# ── Validación de bloque ─────────────────────────────────────────────────────
+# ── Block validation ──
 
 def _validar_bloque(bloque_id, empresa_id_creador: str | None, es_super_admin: bool = False) -> dict:
-    """Valida el `bloque_id` (requerido) de POST /medicion: debe ser string,
-    existir (404), pertenecer a la empresa de quien sube -- salvo
-    super_admin, que puede subir a nombre de cualquier empresa -- (400) y
-    estar activo (400). Lanza LookupError (→404) si no existe, ValueError
-    (→400) en el resto -- mismo mapeo de excepciones que usa el resto del
-    handler. Devuelve el ítem del bloque (lo necesita el caller para
-    denormalizar empresa_id/bloque_nombre en la medición y resolver
-    coordenadas para el clima)."""
+    """Validate the required `bloque_id` of POST /medicion. Raises LookupError (404) if it does not
+    exist, ValueError (400) if it belongs to another company (super_admin excepted) or is inactive.
+    Returns the block item (the caller denormalizes empresa_id/bloque_nombre and reads coordinates).
+    """
     if not isinstance(bloque_id, str) or not bloque_id.strip():
         raise ValueError("Selecciona el punto donde se guardará la medición")
     bloque = tabla_bloques.get_item(Key={"id_bloque": bloque_id}).get("Item")
@@ -247,27 +232,23 @@ def _validar_bloque(bloque_id, empresa_id_creador: str | None, es_super_admin: b
     return bloque
 
 
-# ── Inferencia ONNX ──────────────────────────────────────────────────────────
+# ── ONNX inference ──
 
-IMGSZ = 1024  # lado de entrada de AMBOS ONNX (se valida al cargar la sesion)
+IMGSZ = 1024  # input side of BOTH ONNX models (validated on session load)
 
 
 def _abrir_imagen(datos: bytes) -> Image.Image:
-    """Decodifica la foto y aplica la orientacion EXIF ANTES de cualquier
-    otra cosa: modelo, JPEG guardado y miniatura ven la foto derecha."""
+    """Decode the photo and apply EXIF orientation first, so the model, the stored JPEG and the thumbnail see it upright."""
     img = Image.open(io.BytesIO(datos))
     ancho, alto = img.size
     if img.format == "JPEG" and ancho * alto > MAX_PIXELES_SIN_REDUCIR:
-        # Solo fotos gigantes: el decodificador JPEG baja 1/2, 1/4 o 1/8 sin
-        # materializar la imagen completa (antes de cargarla).
+        # Giant photos only: the JPEG decoder downscales by 1/2, 1/4 or 1/8 before materializing the full image.
         img.draft("RGB", (ancho // 2, alto // 2))
     return ImageOps.exif_transpose(img).convert("RGB")
 
 
 def _calcular_nivel(area_pct: float) -> int:
-    """Niveles ISO 10289 sobre el `area_corroida_pct` (de la placa o, de respaldo,
-    de la foto completa): 0 = sin corrosion (< 0.05 %), 1 = leve (< 10 %),
-    2 = moderada (< 25 %), 3 = severa (>= 25 %)."""
+    """ISO 10289 level from `area_corroida_pct`: 0 none (< 0.05 %), 1 mild (< 10 %), 2 moderate (< 25 %), 3 severe (>= 25 %)."""
     if area_pct < 0.05:
         return 0
     elif area_pct < 10:
@@ -278,16 +259,14 @@ def _calcular_nivel(area_pct: float) -> int:
 
 
 def _separar_placa(imagen: Image.Image) -> dict:
-    """Corre el separador de placa. NUNCA lanza: cualquier fallo (descarga,
-    sesion, onnx, postproceso) deja `mascara` en None y la solicitud sigue con
-    el % sobre la foto completa. Devuelve:
+    """Run the plate separator. NEVER raises: any failure leaves `mascara` as None and the request
+    continues with the percentage over the whole photo. Returns:
 
-      mascara    bool (h, w) de la placa, o None si no se usa (fallo o placa
-                 < MIN_PLACA_PCT_FOTO de la foto: mascara claramente mala)
-      pct_foto   % de la foto que cubre la placa, o None si fallo
-      contorno   {"puntos": [{x,y}]} normalizado, o None
-      error      True si el separador fallo
-      descarga_ms, carga_ms, onnx_ms, total_ms
+    mascara    bool (h, w) plate mask, or None if unused (failure, or plate < MIN_PLACA_PCT_FOTO)
+    pct_foto   % of the photo covered by the plate, or None on failure
+    contorno   normalized {"puntos": [{x,y}]}, or None
+    error      True if the separator failed
+    descarga_ms, carga_ms, onnx_ms, total_ms
     """
     t0 = time.perf_counter()
     info = {"mascara": None, "pct_foto": None, "contorno": None, "error": False,
@@ -301,7 +280,7 @@ def _separar_placa(imagen: Image.Image) -> dict:
             info["mascara"] = mascara
             try:
                 info["contorno"] = placa_model.contorno(mascara)
-            except Exception as exc:  # el contorno es decorativo: no invalida la placa
+            except Exception as exc:  # the outline is decorative: it does not invalidate the plate
                 logger.warning("No se pudo calcular el contorno de la placa: %s", exc)
         else:
             logger.warning("Placa descartada: cubre %.2f %% de la foto (< %.1f %%); se usa la foto completa",
@@ -314,28 +293,16 @@ def _separar_placa(imagen: Image.Image) -> dict:
 
 
 def _inferir(imagen: Image.Image, tiempos: dict | None = None) -> dict:
-    """Despacha al modelo elegido por MODEL_TYPE y devuelve SIEMPRE el mismo
-    contrato:
+    """Dispatch to the model chosen by MODEL_TYPE and always return the same contract:
+    nivel_corrosion, area_corroida_pct, confianza_promedio, detecciones, mascaras and `modelo`.
 
-      nivel_corrosion, area_corroida_pct, confianza_promedio,
-      detecciones [{x,y,w,h,confianza,clase}], mascaras [{puntos:[{x,y}]}],
-      modelo (aditivo: "yolo:<archivo>" o "unet:<archivo>")
+    Only with the U-Net and the plate separator enabled (PLATE_MODEL_KEY or PLATE_MODEL_LOCAL_PATH)
+    these additive fields are added: area_base ("placa" | "foto"), area_corroida_pct_foto,
+    placa_pct_foto, contorno_placa, modelo_placa. In that case `area_corroida_pct` (and so
+    `nivel_corrosion`) is measured on the plate; if the separator fails or the plate covers < 3 % of
+    the photo it falls back to the whole photo (`area_base` = "foto").
 
-    Solo con la U-Net y el separador de placa habilitado (PLATE_MODEL_KEY o
-    PLATE_MODEL_LOCAL_PATH) se agregan, ADITIVOS, los campos de la base:
-
-      area_base ("placa" | "foto"), area_corroida_pct_foto (el % de siempre,
-      sobre la foto completa), placa_pct_foto (% de la foto que cubre la placa
-      o None), contorno_placa ({puntos:[{x,y}]} normalizado o None),
-      modelo_placa ("placa:<archivo>" o None si el separador fallo)
-
-    `area_corroida_pct` (y por tanto `nivel_corrosion`) es el % sobre la placa
-    si hay una placa valida; si el separador falla o la placa cubre menos del
-    3 % de la foto, es el % sobre la foto completa (`area_base` = "foto").
-    YOLO y la U-Net sin separador: contrato y valores de siempre.
-
-    Llena `tiempos` (si se pasa) con los campos de TIEMPOS_INFERENCIA que se
-    conocen aqui; lambda_handler agrega el total y escribe la linea.
+    Fills `tiempos` (if given) with the TIEMPOS_INFERENCIA fields known here.
     """
     global _primera_inferencia
     tipo = model_store.tipo_modelo()
@@ -344,7 +311,7 @@ def _inferir(imagen: Image.Image, tiempos: dict | None = None) -> dict:
 
     sesion, t_modelo = model_store.obtener_sesion(s3, IMGSZ)
     placa = _separar_placa(imagen) if tipo == "unet" and model_store.placa_habilitada() else None
-    t1 = time.perf_counter()  # la inferencia del modelo principal no incluye el separador
+    t1 = time.perf_counter()  # main model inference time excludes the separator
     if tipo == "unet":
         if placa is not None and placa["mascara"] is not None:
             resultado, onnx_ms = unet_model.inferir(imagen, sesion, placa["mascara"])
@@ -388,13 +355,13 @@ def _inferir(imagen: Image.Image, tiempos: dict | None = None) -> dict:
     return resultado
 
 
-# ── Datos meteorológicos ─────────────────────────────────────────────────────
+# ── Weather data ──
 
 def _obtener_clima(lat: float, lng: float, fecha: str | None = None) -> dict | None:
     try:
         hoy = datetime.now(timezone.utc).date().isoformat()
         if fecha and fecha < hoy:
-            # Dato histórico vía archive API (hourly → valor a las 12:00)
+            # Historical data via the archive API (hourly -> value at 12:00)
             url = (
                 f"https://archive-api.open-meteo.com/v1/archive"
                 f"?latitude={lat}&longitude={lng}"
@@ -405,7 +372,7 @@ def _obtener_clima(lat: float, lng: float, fecha: str | None = None) -> dict | N
             with urllib.request.urlopen(url, timeout=8) as resp:
                 data = json.loads(resp.read())
             h = data.get("hourly", {})
-            idx = 12  # valor del mediodía
+            idx = 12  # noon value
             return {
                 "temperatura_c":    h.get("temperature_2m", [None] * 24)[idx],
                 "humedad_pct":      h.get("relative_humidity_2m", [None] * 24)[idx],
@@ -435,18 +402,18 @@ def _obtener_clima(lat: float, lng: float, fecha: str | None = None) -> dict | N
         return None
 
 
-# ── Subida directa a S3 (fotos grandes) ──────────────────────────────────────
+# ── Direct S3 upload (large photos) ──
 
 def _prefijo_usuario(sub: str) -> str:
     return f"{PREFIJO_SUBIDAS}/{sub}/"
 
 
 def _generar_url_subida(event: dict) -> dict:
-    """POST /medicion/upload-url -> POST prefirmado de S3 para una foto.
+    """POST /medicion/upload-url: presigned S3 POST for one photo.
 
-    Body: {"content_type": "image/jpeg"}. La politica fija la clave exacta, el
-    content-type y el tamano (1 byte a MAX_BYTES_FOTO); S3 rechaza lo demas.
-    Mismo bloqueo de rol que POST /medicion: `cliente` no sube fotos."""
+    Body: {"content_type": "image/jpeg"}. The policy fixes the exact key, content-type and size
+    (1 byte to MAX_BYTES_FOTO). Same role block as POST /medicion: `cliente` cannot upload.
+    """
     sub = _claims(event).get("sub", "")
     if not sub:
         return _respuesta(401, {"error": "No se pudo identificar tu sesión. Cierra sesión y vuelve a ingresar"})
@@ -484,10 +451,10 @@ def _generar_url_subida(event: dict) -> dict:
 
 
 def _leer_subida(imagen_key, sub: str) -> bytes:
-    """Lee de S3 la foto subida con el POST prefirmado. La clave debe colgar de
-    `uploads/{sub}/` (el `sub` del JWT, nunca del body): nadie puede analizar
-    la foto de otro usuario ni leer otro prefijo del bucket. Lanza ValueError
-    (→400) si la clave es invalida, no existe o pesa mas de MAX_BYTES_FOTO."""
+    """Read the photo uploaded with the presigned POST. The key must be under `uploads/{sub}/` (the
+    JWT `sub`, never the body), so nobody can analyze another user's photo or read another prefix.
+    Raises ValueError (400) if the key is invalid, missing or larger than MAX_BYTES_FOTO.
+    """
     if not isinstance(imagen_key, str) or not imagen_key.strip():
         raise ValueError("Falta la imagen. Vuelve a subirla e inténtalo de nuevo")
     prefijo = _prefijo_usuario(sub) if sub else None
@@ -507,15 +474,14 @@ def _leer_subida(imagen_key, sub: str) -> bytes:
 
 
 def _borrar_subida(imagen_key: str) -> None:
-    """Borra el objeto temporal; un fallo aqui no debe tumbar la solicitud (la
-    regla de ciclo de vida del bucket lo expira igual)."""
+    """Delete the temporary object; a failure must not fail the request (the bucket lifecycle rule expires it anyway)."""
     try:
         s3.delete_object(Bucket=BUCKET_NAME, Key=imagen_key)
     except Exception as exc:
         logger.warning("No se pudo borrar la subida temporal %s: %s", imagen_key, exc)
 
 
-# ── Reanalisis de una medicion guardada (herramienta temporal) ───────────────
+# ── Re-analysis of a stored measurement (temporary tool) ──
 
 CAMPOS_PLACA = ("area_base", "area_corroida_pct_foto", "placa_pct_foto", "contorno_placa", "modelo_placa")
 _CAMPOS_BUSQUEDA = ("id_punto", "sk", "id_medicion", "timestamp", "fuente", "notas", "s3_key_imagen",
@@ -524,8 +490,7 @@ _CAMPOS_BUSQUEDA = ("id_punto", "sk", "id_medicion", "timestamp", "fuente", "not
 
 
 def _buscar_medicion(id_punto: str, id_medicion: str) -> dict | None:
-    """Ítem de la medicion (solo los campos que usa el reanalisis: sin mascaras
-    ni detecciones, que pesan). None si no existe."""
+    """Measurement item with only the fields re-analysis needs (no masks or detections, which are heavy). None if missing."""
     nombres = {f"#c{i}": c for i, c in enumerate(_CAMPOS_BUSQUEDA)}
     kwargs = {
         "KeyConditionExpression": Key("id_punto").eq(id_punto) & Key("sk").begins_with("MED#"),
@@ -545,7 +510,7 @@ def _buscar_medicion(id_punto: str, id_medicion: str) -> dict | None:
 
 
 def _numero(valor):
-    """El % se guarda como string en DynamoDB; en `analisis_anterior` va numerico."""
+    """The percentage is stored as a string in DynamoDB; `analisis_anterior` holds it as a number."""
     try:
         return Decimal(str(valor))
     except Exception:
@@ -553,8 +518,7 @@ def _numero(valor):
 
 
 def _analisis_previo(item: dict) -> dict:
-    """Foto del analisis que se va a reemplazar: % (area_base indica sobre que
-    se calculo), nivel, modelo y la fecha de la medicion."""
+    """Snapshot of the analysis being replaced: percentage (area_base tells what it was computed on), level, model and measurement date."""
     previo = {
         "area_corroida_pct": _numero(item.get("area_corroida_pct")),
         "nivel_corrosion": item.get("nivel_corrosion"),
@@ -566,9 +530,7 @@ def _analisis_previo(item: dict) -> dict:
 
 
 def _reescribir_resultado(item: dict, resultado_ml: dict, extra: dict) -> None:
-    """Rehace el JSON de resultado en S3 (es una foto del analisis). Mejor
-    esfuerzo: DynamoDB es la fuente de verdad, asi que un fallo aqui solo se
-    registra y no invalida el reanalisis."""
+    """Rewrite the result JSON in S3. Best effort: DynamoDB is the source of truth, so a failure is only logged."""
     clave = item.get("s3_key_resultado")
     if not clave:
         return
@@ -595,15 +557,13 @@ def _reescribir_resultado(item: dict, resultado_ml: dict, extra: dict) -> None:
 
 
 def _reanalizar_medicion(event: dict, tiempos: dict) -> dict:
-    """POST /mediciones/{id_punto}/reanalizar?id_medicion=MED-... (solo super_admin).
+    """POST /mediciones/{id_punto}/reanalizar?id_medicion=MED-... (super_admin only).
 
-    Vuelve a correr `_inferir` (el modelo actual y el separador de placa) sobre
-    la foto ya guardada en S3 y reemplaza los campos del analisis del MISMO
-    ítem, como los dejaria una subida nueva (los de placa se quitan si el
-    resultado nuevo no los trae). Foto, miniatura, nombre, notas, ubicacion,
-    fechas y autor no se tocan. `analisis_anterior` guarda el analisis ORIGINAL
-    y solo se escribe la primera vez (if_not_exists): reintentar de nuevo no lo
-    pierde. `reanalizado_en` es la fecha UTC del ultimo reanalisis."""
+    Re-runs `_inferir` on the stored photo and replaces the analysis fields of the SAME item, as a
+    new upload would (plate fields are removed if the new result lacks them). Photo, thumbnail,
+    name, notes, location, dates and author are untouched. `analisis_anterior` keeps the ORIGINAL
+    analysis and is written only once (if_not_exists). `reanalizado_en` is the last re-analysis UTC date.
+    """
     t_inicio = time.perf_counter()
     usuario = _usuario_actual(event)
     if not usuario or usuario.get("rol") != "super_admin":
@@ -648,7 +608,7 @@ def _reanalizar_medicion(event: dict, tiempos: dict) -> dict:
     }
     quitar = []
     for campo in CAMPOS_PLACA:
-        if campo in resultado_ml:  # solo con el separador de placa habilitado
+        if campo in resultado_ml:  # only with the plate separator enabled
             asignaciones[campo] = floats_to_decimal(resultado_ml[campo])
         else:
             quitar.append(campo)
@@ -697,18 +657,25 @@ def _reanalizar_medicion(event: dict, tiempos: dict) -> dict:
     return _respuesta(200, {"ok": True, "medicion": nuevo})
 
 
-# ── Handler principal ────────────────────────────────────────────────────────
+# ── Main handler ──
 
 def lambda_handler(event: dict, context) -> dict:
-    """Envuelve _procesar_solicitud y deja UNA linea TIEMPOS_INFERENCIA por
-    solicitud (modelo, arranque en frio, descarga, carga, inferencia, total del
-    handler) para el estudio de latencia. En CloudWatch se filtra con
-    `TIEMPOS_INFERENCIA`; `total_ms` incluye validacion, clima, S3 y DynamoDB."""
+    """Wrap _procesar_solicitud and emit ONE TIEMPOS_INFERENCIA log line per request (model, cold
+    start, download, load, inference, handler total) for the latency study. `total_ms` includes
+    validation, weather, S3 and DynamoDB.
+    """
+    try:
+        rechazo_demo = _rechazo_demo(event)
+    except Exception as e:
+        logger.exception("Error comprobando el rol demo: %s", e)
+        return _respuesta(500, {"error": "Ocurrió un error inesperado. Inténtalo de nuevo; si persiste, contacta a un administrador"})
+    if rechazo_demo:
+        return rechazo_demo
     t0 = time.perf_counter()
     tiempos: dict = {}
     ruta = event.get("resource") or event.get("path") or ""
     if ruta.endswith("/reanalizar"):
-        # Herramienta temporal (super_admin): re-analiza una medicion guardada.
+        # Temporary tool (super_admin): re-analyze a stored measurement.
         try:
             resp = _reanalizar_medicion(event, tiempos)
         except Exception as e:
@@ -727,7 +694,7 @@ def lambda_handler(event: dict, context) -> dict:
             logger.exception("Error generando la URL de subida: %s", e)
             return _respuesta(500, {"error": "Ocurrió un error inesperado. Inténtalo de nuevo; si persiste, contacta a un administrador"})
     resp = _procesar_solicitud(event, tiempos)
-    if tiempos:  # vacio si la solicitud fallo o se rechazo antes de inferir
+    if tiempos:  # empty if the request failed or was rejected before inference
         tiempos["total_ms"] = round((time.perf_counter() - t0) * 1000)
         tiempos["status"] = resp["statusCode"]
         logger.info("TIEMPOS_INFERENCIA %s", json.dumps(tiempos))
@@ -735,8 +702,7 @@ def lambda_handler(event: dict, context) -> dict:
 
 
 def _tiempo_subida(valor) -> float | None:
-    """`tiempo_subida_s` opcional del cliente: numero finito entre 0 y 600.
-    Cualquier otra cosa se ignora (None); nunca debe tumbar la solicitud."""
+    """Optional client `tiempo_subida_s`: finite number between 0 and 600; anything else is ignored (None)."""
     if isinstance(valor, bool) or not isinstance(valor, (int, float)):
         return None
     if not math.isfinite(valor) or not 0 <= valor <= 600:
@@ -752,8 +718,7 @@ _LOTE_ID_RE = re.compile(r"[^a-zA-Z0-9_-]")
 
 
 def _nombre_foto(valor) -> str:
-    """`nombre` opcional que el usuario le da a la foto: sin caracteres de
-    control, espacios colapsados, recortado y truncado a 80. Vacio = no se guarda."""
+    """Optional photo `nombre`: control characters removed, spaces collapsed, truncated to 80. Empty = not stored."""
     if not isinstance(valor, str):
         return ""
     limpio = " ".join(_CONTROL_RE.sub(" ", valor).split())
@@ -761,26 +726,24 @@ def _nombre_foto(valor) -> str:
 
 
 def _lote_id(valor) -> str:
-    """`lote_id` opcional: solo alfanuméricos, guión y guión bajo, hasta 64 caracteres."""
+    """Optional `lote_id`: alphanumerics, hyphen and underscore, up to 64 characters."""
     if not isinstance(valor, str):
         return ""
     return _LOTE_ID_RE.sub("", valor.strip())[:LOTE_ID_MAX]
 
 
 def _lote_nombre(valor) -> str:
-    """`lote_nombre` opcional: sin caracteres de control, espacios colapsados, hasta 80 caracteres."""
+    """Optional `lote_nombre`: control characters removed, spaces collapsed, up to 80 characters."""
     return _nombre_foto(valor)
 
 
-# ── Idempotencia de POST /medicion con imagen_key ────────────────────────────
-# El cliente reintenta tras un 502/503/504 (el análisis pudo terminar aunque la
-# respuesta se perdiera). Un ítem marcador {id_punto: "IDEM#<imagen_key>", sk:
-# "IDEM"} (sin tipo_registro: no entra a los GSI ni a los listados) registra el
-# estado: "procesando" mientras corre (un reintento recibe 409) y "listo" con la
-# referencia a la medición creada (un reintento recibe la misma respuesta, sin
-# duplicar). La clave cuelga de uploads/{sub}/, así que es propia del usuario.
+# ── Idempotency of POST /medicion with imagen_key ──
+# The client retries after a 502/503/504 (the analysis may have finished). A marker item
+# {id_punto: "IDEM#<imagen_key>", sk: "IDEM"} (no tipo_registro: it stays out of GSIs and lists)
+# holds the state: "procesando" while running (a retry gets 409) and "listo" with a reference to
+# the created measurement (a retry gets the same response, no duplicate).
 SK_IDEMPOTENCIA = "IDEM"
-IDEM_PROCESANDO_MAX_S = 120   # un reclamo más viejo se considera abandonado
+IDEM_PROCESANDO_MAX_S = 120  # an older claim is considered abandoned
 
 
 def _pk_idempotencia(imagen_key: str) -> str:
@@ -796,8 +759,7 @@ def _marcador_idempotencia(imagen_key: str) -> dict | None:
 
 
 def _respuesta_previa(marcador: dict, bloque_id: str, bloque: dict) -> dict | None:
-    """Cuerpo de la respuesta original si el marcador está 'listo', es del mismo
-    bloque y la medición sigue existiendo; None en cualquier otro caso."""
+    """Body of the original response if the marker is "listo", same block and the measurement still exists; else None."""
     if marcador.get("estado") != "listo" or marcador.get("bloque_id") != bloque_id:
         return None
     try:
@@ -820,8 +782,7 @@ MENSAJE_YA_PROCESADA = ("Esta foto ya se procesó antes y no se puede analizar d
 
 
 def _medicion_previa_existe(marcador: dict, bloque_id: str) -> bool:
-    """True si la medición que cerró un marcador 'listo' sigue en su bloque. Un
-    error de lectura se propaga (500): mejor fallar que reprocesar y duplicar."""
+    """True if the measurement that closed a "listo" marker is still in its block. A read error propagates (500): better to fail than reprocess and duplicate."""
     if marcador.get("bloque_id") != bloque_id or not marcador.get("sk_medicion"):
         return False
     return bool(tabla_mediciones.get_item(Key={"id_punto": bloque_id, "sk": marcador["sk_medicion"]}).get("Item"))
@@ -838,10 +799,10 @@ def _subida_existe(imagen_key: str) -> bool:
 
 
 def _reclamar_idempotencia(imagen_key: str, retomar_listo: bool = False) -> bool:
-    """Marca la clave como 'procesando'. False si otra solicitud la tiene (o ya
-    terminó); un reclamo abandonado (más de IDEM_PROCESANDO_MAX_S) se retoma.
-    Con `retomar_listo` también se retoma un marcador 'listo' cuya medición ya
-    no existe (la condición sigue siendo atómica: solo un reintento gana)."""
+    """Mark the key as "procesando". False if another request holds it (or it finished); an abandoned
+    claim (older than IDEM_PROCESANDO_MAX_S) is taken over. With `retomar_listo` a "listo" marker whose
+    measurement no longer exists is also taken over (still atomic: only one retry wins).
+    """
     ahora = int(time.time())
     condicion = Attr("sk").not_exists() | (Attr("estado").eq("procesando") & Attr("inicio").lt(ahora - IDEM_PROCESANDO_MAX_S))
     if retomar_listo:
@@ -859,7 +820,7 @@ def _reclamar_idempotencia(imagen_key: str, retomar_listo: bool = False) -> bool
 
 
 def _liberar_idempotencia(imagen_key: str) -> None:
-    """Quita el reclamo tras un fallo para que el reintento pueda procesar."""
+    """Drop the claim after a failure so a retry can process."""
     try:
         tabla_mediciones.delete_item(Key={"id_punto": _pk_idempotencia(imagen_key), "sk": SK_IDEMPOTENCIA})
     except Exception as exc:
@@ -871,9 +832,8 @@ def _ahora_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
-# Colombia has no daylight saving time: the local day is always UTC-5. Same
-# rule as `_dia_local` in api_mediciones (no module is shared between lambdas,
-# so this small helper is copied; keep both in sync).
+# Colombia has no daylight saving time: the local day is always UTC-5. Same rule as `_dia_local`
+# in api_mediciones (no shared module, so the helper is copied; keep both in sync).
 TZ_COLOMBIA = timezone(timedelta(hours=-5))
 
 
@@ -903,13 +863,12 @@ def _siguiente_timestamp(ts: str) -> str:
 
 def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
     t_inicio = time.perf_counter()
-    clave_reclamada = None   # imagen_key con reclamo de idempotencia a liberar si algo falla
-    conservar_subida = False  # no se pudo cerrar el marcador: el temporal queda para un reintento
-    retomar_listo = False    # marcador 'listo' sin respuesta reconstruible y sin medición: se reprocesa
+    clave_reclamada = None  # imagen_key whose idempotency claim must be released on failure
+    conservar_subida = False  # marker could not be closed: keep the temp object for a retry
+    retomar_listo = False  # 'listo' marker without a rebuildable response and no measurement: reprocess
     try:
         creador = _usuario_actual(event)
-        # Subir medición: solo super_admin/admin/tecnico (ver matriz de
-        # permisos); cliente y quien no tiene registro no suben.
+        # Upload: only super_admin/admin/tecnico; cliente and users without a record cannot.
         rechazo = _rechazo_subida(creador)
         if rechazo:
             return rechazo
@@ -926,12 +885,12 @@ def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
         latitud_real     = body.get("latitud_real")
         longitud_real    = body.get("longitud_real")
         notas            = body.get("notas", "")
-        nombre           = _nombre_foto(body.get("nombre"))  # opcional
-        lote_id          = _lote_id(body.get("lote_id"))  # opcional
+        nombre           = _nombre_foto(body.get("nombre"))  # optional
+        lote_id          = _lote_id(body.get("lote_id"))  # optional
         # A batch name without a valid batch id would be an orphan attribute: drop it.
-        lote_nombre      = _lote_nombre(body.get("lote_nombre")) if lote_id else ""  # opcional
-        timestamp_custom = body.get("timestamp_medicion")  # YYYY-MM-DD, opcional
-        tiempo_subida_s  = _tiempo_subida(body.get("tiempo_subida_s"))  # opcional
+        lote_nombre      = _lote_nombre(body.get("lote_nombre")) if lote_id else ""  # optional
+        timestamp_custom = body.get("timestamp_medicion")  # YYYY-MM-DD, optional
+        tiempo_subida_s  = _tiempo_subida(body.get("tiempo_subida_s"))  # optional
 
         if not imagen_b64 and imagen_key is None:
             return _respuesta(400, {"error": "Falta la imagen. Selecciona una foto e inténtalo de nuevo"})
@@ -956,10 +915,8 @@ def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
             ts = _ahora_utc().isoformat(timespec="microseconds")
 
         tomado_por_id = _claims(event).get("sub", "")
-        # Foto fija del nombre al momento de tomar la medición -- sigue
-        # siendo legible en el histórico aunque la cuenta se borre después
-        # (a diferencia de tomado_por_id/usuario_id, que dejan de resolverse
-        # a nadie si esa cuenta ya no existe).
+        # Snapshot of the name at measurement time: stays readable in history after the account is deleted
+        # (unlike tomado_por_id/usuario_id, which stop resolving).
         tomado_por_nombre = creador.get("nombre", "") if creador else ""
 
         try:
@@ -970,15 +927,13 @@ def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
             return _respuesta(400, {"error": str(e)})
 
         coords = bloque.get("coordenadas", {})
-        # OJO: chequeo por None, no por "truthy" — lat=0.0 (línea del
-        # ecuador) es una coordenada válida y con `if coords.get("lat")`
-        # Python la trata como falsy y se salta el clima en silencio.
+        # Check for None, not truthiness: lat=0.0 (equator) is valid and `if coords.get("lat")` would silently skip the weather.
         fecha_clima = timestamp_custom if timestamp_custom else None
         clima = _obtener_clima(coords.get("lat"), coords.get("lng"), fecha_clima) if coords.get("lat") is not None else None
 
         usa_clave = not imagen_b64 and isinstance(imagen_key, str)
         if usa_clave and tomado_por_id and imagen_key.startswith(_prefijo_usuario(tomado_por_id)):
-            # Reintento de una solicitud que ya terminó (o que aún corre).
+            # Retry of a request that already finished (or is still running).
             marcador = _marcador_idempotencia(imagen_key)
             if marcador:
                 previa = _respuesta_previa(marcador, bloque_id_body, bloque)
@@ -987,9 +942,8 @@ def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
                 if marcador.get("estado") == "procesando" and int(marcador.get("inicio", 0)) > time.time() - IDEM_PROCESANDO_MAX_S:
                     return _respuesta(409, {"error": "La foto todavía se está analizando. Espera un momento e inténtalo de nuevo"})
                 if marcador.get("estado") == "listo":
-                    # No se pudo rehacer la respuesta: nunca un 409 permanente. Solo se
-                    # reprocesa si la medición ya no existe Y el temporal sigue ahí;
-                    # si no, se avisa que la foto ya se procesó.
+                    # The response cannot be rebuilt: never a permanent 409. Reprocess only if the measurement no longer
+                    # exists AND the temp object is still there; otherwise report the photo was already processed.
                     if _medicion_previa_existe(marcador, bloque_id_body) or not _subida_existe(imagen_key):
                         return _respuesta(410, {"error": MENSAJE_YA_PROCESADA})
                     retomar_listo = True
@@ -1017,14 +971,10 @@ def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
         resultado_ml = _inferir(imagen, tiempos)
 
         id_medicion       = f"MED-{uuid.uuid4()}"
-        # Layout S3 por empresa/bloque: los objetos quedan agrupados igual
-        # que la jerarquía de la app (empresa → bloque → medición), así una
-        # carpeta de S3 se puede acotar por tenant. El empresa_id es el del
-        # BLOQUE, no el del uploader (un super_admin puede subir a nombre de
-        # otra empresa). Las keys viejas (`raw/`, `resultados/`) NO se
-        # migran: cada medición guarda las suyas en DynamoDB y se leen de ahí
-        # (ver api_mediciones/_agregar_url_imagen, que nunca deriva una key
-        # de otra por string).
+        # S3 layout per company/block, mirroring the app hierarchy so a folder can be scoped per tenant.
+        # empresa_id comes from the BLOCK, not the uploader (a super_admin may upload for another company).
+        # Legacy `raw/` and `resultados/` keys are not migrated: each measurement stores its own keys in
+        # DynamoDB (see api_mediciones/_agregar_url_imagen, which never derives one key from another).
         empresa_key = bloque.get("empresa_id") or "sin-empresa"
         prefijo_s3        = f"empresas/{empresa_key}/{bloque_id_body}"
         s3_key_imagen     = f"{prefijo_s3}/{id_medicion}.jpg"
@@ -1034,21 +984,16 @@ def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
         buffer = io.BytesIO()
         imagen.save(buffer, format="JPEG", quality=85)
 
-        # Miniatura para las tarjetas de la galería (grillas de 170px de alto).
-        # Sin esto, cada tarjeta bajaba la foto original completa (hasta
-        # 4032x3024, unos 2-4 MB) solo para mostrarla achicada -- con 24
-        # fotos por página eran 50-100 MB por carga de galería. `thumbnail()`
-        # in-place preserva la relación de aspecto, no la fuerza a cuadrada.
+        # Thumbnail for the gallery cards (170px-high grids). Without it each card downloaded the full
+        # original (2-4 MB). `thumbnail()` in place keeps the aspect ratio.
         imagen_thumb = imagen.copy()
         imagen_thumb.thumbnail((400, 400), Image.LANCZOS)
         buffer_thumb = io.BytesIO()
         imagen_thumb.save(buffer_thumb, format="JPEG", quality=80)
 
-        # Si el put_item final a DynamoDB falla después de escribir en S3,
-        # no queremos que las imágenes/resultados queden sueltos en el bucket
-        # sin ningún registro que los referencie (no hay lifecycle rule que
-        # los limpie sola). Track de qué se llegó a escribir para poder
-        # deshacerlo si algo falla más adelante en el mismo intento.
+        # If the final DynamoDB put_item fails after writing to S3, the images/results would be left in
+        # the bucket with no record (no lifecycle rule cleans them). Track what was written to undo it
+        # if a later step of the same attempt fails.
         s3_imagen_escrita    = False
         s3_thumb_escrito     = False
         s3_resultado_escrito = False
@@ -1069,8 +1014,7 @@ def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
             )
             s3_thumb_escrito = True
 
-            # Tiempo de servidor desde que llego la solicitud hasta justo antes
-            # de guardar (el cliente suma su tiempo de subida aparte).
+            # Server time from request arrival until just before saving (the client adds its upload time separately).
             tiempo_procesamiento_ms = round((time.perf_counter() - t_inicio) * 1000)
 
             resultado_completo = {
@@ -1106,9 +1050,7 @@ def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
             )
             s3_resultado_escrito = True
 
-            # `id_punto` sigue siendo el nombre del atributo de siempre en
-            # esta tabla (no se toca el schema) -- ahora vale el `id_bloque`
-            # validado arriba, con forma `BLQ-...` en vez de `PT-...`.
+            # `id_punto` is the legacy attribute name of this table (schema unchanged); it holds the validated `id_bloque` (`BLQ-...`).
             item_db = {
                 "id_punto":         bloque_id_body,
                 "sk":               f"MED#{ts}",
@@ -1130,7 +1072,7 @@ def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
                 "tiempo_procesamiento_ms": tiempo_procesamiento_ms,
             }
             for campo in ("area_base", "area_corroida_pct_foto", "placa_pct_foto", "contorno_placa", "modelo_placa"):
-                if campo in resultado_ml:  # solo con el separador de placa habilitado
+                if campo in resultado_ml:  # only with the plate separator enabled
                     item_db[campo] = floats_to_decimal(resultado_ml[campo])
             if tiempo_subida_s is not None:
                 item_db["tiempo_subida_s"] = Decimal(str(tiempo_subida_s))
@@ -1141,9 +1083,8 @@ def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
             if lote_nombre:
                 item_db["lote_nombre"] = lote_nombre
             if tomado_por_id:
-                # Identidad del autor + atributo de GSI (usuario_id/timestamp).
-                # DynamoDB rechaza strings vacíos como clave de GSI, así que
-                # "usuario_id" solo se agrega cuando hay un usuario real.
+                # Author identity + GSI attribute (usuario_id/timestamp). DynamoDB rejects empty strings as GSI keys,
+                # so "usuario_id" is only added for a real user.
                 item_db["tomado_por_id"] = tomado_por_id
                 item_db["usuario_id"] = tomado_por_id
                 if tomado_por_nombre:
@@ -1154,27 +1095,21 @@ def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
                 item_db["longitud_real"] = Decimal(str(longitud_real))
             if clima:
                 item_db["clima"] = floats_to_decimal(clima)
-            # empresa_id de la medición: la del bloque al que pertenece (no
-            # la del uploader — relevante si un super_admin sube a nombre de
-            # una empresa ajena) — denormalizado para que api_mediciones/
-            # api_alertas puedan filtrar sin un lookup extra al bloque.
+            # empresa_id of the measurement: the block's, not the uploader's (a super_admin may upload for another
+            # company). Denormalized so api_mediciones/api_alertas can filter without a block lookup.
             if bloque.get("empresa_id"):
                 item_db["empresa_id"] = bloque.get("empresa_id")
-            # bloque_id + bloque_nombre denormalizados en la medición.
-            # `bloque_nombre` queda congelado (como creado_por_nombre) — si
-            # después renombran el bloque, el histórico sigue mostrando cómo
-            # se llamaba entonces.
+            # bloque_id + bloque_nombre denormalized in the measurement. `bloque_nombre` is frozen: if the block is
+            # renamed later, history keeps the name it had.
             item_db["bloque_id"] = bloque_id_body
-            # Clave de la fila de idempotencia (IDEM#<imagen_key>): permite a
-            # api_mediciones borrarla junto con la medición (sin huérfanas).
+            # Idempotency row key (IDEM#<imagen_key>): lets api_mediciones delete it with the measurement (no orphans).
             if clave_reclamada:
                 item_db["idem_key"] = clave_reclamada
             if bloque.get("nombre"):
                 item_db["bloque_nombre"] = bloque["nombre"]
 
-            # Conditional write: never overwrite an existing measurement with
-            # the same sort key (same point, same instant). On collision bump
-            # the timestamp by 1 us and retry a few times.
+            # Conditional write: never overwrite a measurement with the same sort key. On collision bump the
+            # timestamp by 1 us and retry a few times.
             ts_original = ts
             for intento in range(MAX_INTENTOS_SK):
                 item_db["sk"] = f"MED#{ts}"
@@ -1231,15 +1166,14 @@ def _procesar_solicitud(event: dict, tiempos: dict) -> dict:
                 clave_reclamada = None
             except Exception as exc:
                 logger.warning("No se pudo cerrar el marcador de idempotencia %s: %s", clave_reclamada, exc)
-                # Sin marcador 'listo' un reintento no puede recuperar esta respuesta:
-                # se libera el reclamo (queda libre para reprocesar) y se conserva
-                # el temporal; el marcador 'procesando' no puede quedar bloqueando.
+                # Without a "listo" marker a retry cannot recover this response: release the claim (free to
+                # reprocess) and keep the temp object; a "procesando" marker must not stay blocking.
                 _liberar_idempotencia(clave_reclamada)
                 clave_reclamada = None
                 conservar_subida = True
 
         if not imagen_b64 and not conservar_subida:
-            # La copia definitiva ya está en empresas/...: el temporal sobra.
+            # The final copy is already under empresas/...: the temp object is no longer needed.
             _borrar_subida(imagen_key)
 
         logger.info(

@@ -88,9 +88,8 @@ function NivelBadge({ nivel }) {
   );
 }
 
-// Eventos de un día como cuadrícula de casillas cuadradas: una foto suelta es una
-// miniatura; un lote es una casilla con su portada que, al abrirla, muestra sus fotos
-// en una fila completa de la misma cuadrícula.
+// A day's events as a grid of square tiles: a single photo is a thumbnail; a batch is a
+// tile with its cover that, when opened, shows its photos in a full row of the same grid.
 function EventosDia({ eventos, etiquetaDia, nombreEmpresa = null }) {
   const [abiertos, setAbiertos] = useState(() => new Set());
   const alternar = (id) => setAbiertos((prev) => {
@@ -99,7 +98,7 @@ function EventosDia({ eventos, etiquetaDia, nombreEmpresa = null }) {
     return sig;
   });
   const subtituloDe = (m) => [horaCorta(m.timestamp), m.bloque_nombre].filter(Boolean).join(' · ');
-  // Zona de la foto: solo la ve el super_admin (ve varias).
+  // Photo zone: only super_admin sees it (they see several).
   const empresaDe = (id) => (nombreEmpresa && id ? nombreEmpresa(id) : null);
   const autorDe = (m) => {
     const autor = autorDeMedicion(m);
@@ -351,7 +350,7 @@ export function BarraAnualLineaTiempo({
         </div>
       </div>
 
-      {/* Pista horizontal de 365/366 días */}
+      {/* Horizontal track of 365/366 days */}
       <div
         className="lt-barra-anual__pista"
         onMouseLeave={() => setDiaHoverISO('')}
@@ -406,7 +405,7 @@ export function BarraAnualLineaTiempo({
         })}
       </div>
 
-      {/* Etiquetas de los 12 meses alineadas por proporción de días */}
+      {/* Labels for the 12 months, aligned by day proportion */}
       <div className="lt-barra-anual__meses" aria-hidden="true">
         {barra.meses.map((m) => (
           <span
@@ -419,7 +418,7 @@ export function BarraAnualLineaTiempo({
         ))}
       </div>
 
-      {/* Leyenda y detalle del día inspeccionado */}
+      {/* Legend and details of the inspected day */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
@@ -519,17 +518,16 @@ export default function LineaTiempoMediciones() {
     return bloques.filter((b) => String(b.empresa_id) === String(empresaId));
   }, [bloques, esSuperAdmin, empresaId]);
 
-  // Barra anual: agregados del servidor para el año elegido (todas las fotos del
-  // año, no solo las 1000 recientes). Respeta zona, punto y nivel; la búsqueda por
-  // texto solo afecta la lista de abajo.
+  // Yearly bar: server aggregates for the chosen year (every photo of the year, not just
+  // the latest 1000). Respects zone, point and level; text search only affects the list below.
   const resumenAnual = useResumenDiario({
     anios: [anioBarra],
     idPunto: bloqueId !== 'all' ? bloqueId : undefined,
     empresaId: esSuperAdmin && empresaId !== 'all' ? empresaId : undefined,
   });
 
-  // Un día (o rango) más antiguo que la ventana de las 1000 recientes se pide al
-  // servidor por rango; si no, la lista quedaría vacía aunque haya fotos.
+  // A day (or range) older than the 1000-recent window is requested from the server by
+  // range; otherwise the list would be empty even with photos.
   const fueraDeVentana = rangoFueraDeVentana(medicionesRecientes, fechaInicio, fechaFin, LIMITE_LINEA_TIEMPO);
   const rango = useMedicionesRango({ desde: fechaInicio, hasta: fechaFin, habilitado: fueraDeVentana });
   const mediciones = fueraDeVentana ? rango.mediciones : medicionesRecientes;
@@ -562,7 +560,7 @@ export default function LineaTiempoMediciones() {
     [diasAgrupados],
   );
 
-  // Recorta los grupos de días para mostrar hasta `limiteEventos` eventos en total.
+  // Trims the day groups to show up to `limiteEventos` events in total.
   const diasPaginados = useMemo(() => {
     let restantes = limiteEventos;
     const salida = [];
@@ -595,7 +593,7 @@ export default function LineaTiempoMediciones() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Barra horizontal anual (exclusiva de Línea de tiempo) */}
+      {/* Yearly horizontal bar (Timeline only) */}
       <BarraAnualLineaTiempo
         resumenDias={resumenAnual.dias}
         nivel={nivel}
@@ -626,7 +624,7 @@ export default function LineaTiempoMediciones() {
         }}
       />
 
-      {/* Barra de filtros */}
+      {/* Filter bar */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
@@ -807,7 +805,7 @@ export default function LineaTiempoMediciones() {
         </div>
       </div>
 
-      {/* Estado de carga / error / vacío / listado */}
+      {/* Loading / error / empty / list state */}
       {loading && mediciones.length === 0 ? (
         <div aria-busy="true" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {Array.from({ length: 4 }, (_, i) => (

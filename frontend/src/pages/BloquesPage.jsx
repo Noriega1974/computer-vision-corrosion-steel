@@ -22,11 +22,10 @@ const MUNICIPIOS_POR_DEPARTAMENTO = Object.fromEntries(
   colombiaData.departamentos.map(d => [d.nombre, d.municipios])
 );
 
-// ─── Skeleton ────────────────────────────────────────────────────────────────
+// ─── Skeleton ───
 function SkeletonRow({ cols }) {
-  // Placeholder cosmético: recorta el set de 7 anchuras a las `cols` que
-  // haya (5 para tecnico, 6 para admin, 7 para super_admin) -- no hace
-  // falta que cada ancho calce exacto con su columna real, es un shimmer.
+  // Cosmetic placeholder: trims the 7 widths to the `cols` present (5 tecnico,
+  // 6 admin, 7 super_admin); widths need not match real columns, it is a shimmer.
   const widths = [70, 90, 50, 60, 30, 40, 40].slice(0, cols);
   return (
     <tr aria-busy="true" style={{ borderBottom: '1px solid var(--border)' }}>
@@ -52,22 +51,16 @@ const labelStyle = {
   color: 'var(--text-faint)', marginBottom: 5,
 };
 
-// ─── Formulario de punto de monitoreo ───────────────────────────────────────
-// Internamente sigue siendo "bloque" (identificadores, endpoint /bloques):
-// el "Punto" viejo (PlantsPage/PuntoForm, ya retirado) fue absorbido por el
-// "Bloque", que pasa a ser la única entidad de ubicación.
+// ─── Monitoring point form ───
+// Internally still a "bloque" (identifiers, /bloques endpoint): the single location entity.
 //
-// El formulario cambia según quién lo usa:
-// - super_admin administra TODO: nombre, afiliación (cualquiera), departamento
-//   y ciudad (editables), ubicación (detección automática + "ser más
-//   específico" manual).
-// - admin/tecnico solo cambian nombre y ubicación. Afiliación/departamento/
-//   ciudad ya no son campos editables: se toman de SU PROPIA afiliación
-//   (`perfil.empresa_nombre/departamento/ciudad`, resuelto por el backend en
-//   GET /usuarios/me) y se muestran como dato informativo, nunca como
-//   selector -- no tiene sentido pedírselo si solo pueden pertenecer a una.
-// `tipo_material` NO va acá -- es propiedad de la zona/empresa completa (ver
-// ZonasPage), no de cada punto individual.
+// The form depends on the user:
+// - super_admin manages everything: name, affiliation (any), department and
+//   city (editable), location (automatic detection + manual "be more specific").
+// - admin/tecnico only change name and location. Affiliation/department/city
+//   come from their own affiliation (`perfil.empresa_nombre/departamento/ciudad`,
+//   from GET /usuarios/me) and are shown read-only.
+// `tipo_material` is not here: it belongs to the whole zone/company (see ZonasPage).
 function BloqueForm({ initial = {}, isEdit, onSubmit, saving, error, esSuperAdmin, empresasDisponibles, perfil }) {
   const [showOptional, setShowOptional] = useState(() => Boolean(initial.tipo_estructura || initial.grosor_mm || initial.descripcion));
   const [portada, setPortada] = useState({ archivo: null, quitar: false });
@@ -81,9 +74,8 @@ function BloqueForm({ initial = {}, isEdit, onSubmit, saving, error, esSuperAdmi
     grosor_mm: initial.grosor_mm ?? '',
   });
 
-  // admin/tecnico: departamento/ciudad/empresa se completan solos desde su
-  // propia afiliación, una sola vez al crear (nunca al editar un punto ya
-  // existente, para no pisar lo que ya tenía guardado).
+  // admin/tecnico: department/city/company are filled from their own affiliation,
+  // once on create (never on edit, so stored values are not overwritten).
   useEffect(() => {
     if (esSuperAdmin || isEdit || !perfil) return;
     setForm(f => ({
@@ -95,14 +87,13 @@ function BloqueForm({ initial = {}, isEdit, onSubmit, saving, error, esSuperAdmi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [perfil, esSuperAdmin, isEdit]);
 
-  // Ubicación -- campos de latitud y longitud visibles desde el inicio (sin
-  // geolocalización automática al abrir). Solo se solicita la ubicación al
-  // navegador cuando se pulsa "Usar ubicación actual".
+  // Latitude/longitude fields are visible from the start (no automatic geolocation
+  // on open); the browser is asked only when "Usar ubicación actual" is pressed.
   const [latitud, setLatitud] = useState(initial.coordenadas?.lat ?? '');
   const [longitud, setLongitud] = useState(initial.coordenadas?.lng ?? '');
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState(null);
-  // Coordenadas válidas: numéricas y dentro de rango (lat ±90, lng ±180).
+  // Valid coordinates: numeric and in range (lat ±90, lng ±180).
   const hayCoordenadas = latitud !== '' && longitud !== ''
     && Math.abs(Number(latitud)) <= 90 && Math.abs(Number(longitud)) <= 180;
 
@@ -249,8 +240,7 @@ function BloqueForm({ initial = {}, isEdit, onSubmit, saving, error, esSuperAdmi
           </div>
         </>
       ) : (
-        // admin/tecnico: informativo, no editable -- ya viene de su propia
-        // afiliación (perfil, resuelto por el backend).
+        // admin/tecnico: read-only, comes from their own affiliation (profile).
         <div style={{ marginBottom: 'var(--space-3-5)', padding: '10px 14px', background: 'var(--bg-inset)', border: '1px solid var(--border)', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 'var(--space-2)', color: 'var(--text-muted)', fontSize: 'var(--text-xs)' }}>
           <IconoEmpresa size={14} />
           <span>
@@ -260,8 +250,7 @@ function BloqueForm({ initial = {}, isEdit, onSubmit, saving, error, esSuperAdmi
         </div>
       )}
 
-      {/* Ubicación -- ingreso manual visible desde el inicio + botón explícito
-          para usar la ubicación actual. */}
+      {/* Location: manual entry visible from the start + explicit button to use the current one. */}
       <div style={{ marginBottom: 'var(--space-3-5)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)', marginBottom: 6 }}>
           <span style={{ ...labelStyle, marginBottom: 0 }}>Ubicación *</span>
@@ -308,7 +297,7 @@ function BloqueForm({ initial = {}, isEdit, onSubmit, saving, error, esSuperAdmi
         )}
       </div>
 
-      {/* ── Información opcional colapsable ── */}
+      {/* ── Optional collapsible info ── */}
       <div style={{ marginBottom: 'var(--space-3-5)' }}>
         <button
           type="button"
@@ -392,31 +381,25 @@ function BloqueForm({ initial = {}, isEdit, onSubmit, saving, error, esSuperAdmi
   );
 }
 
-// ─── BloquesPage ──────────────────────────────────────────────────────────────
-// Ruta /puntos -- super_admin/admin/tecnico entran y pueden crear (el
-// backend abre POST /bloques a los 3); editar/desactivar/eliminar sigue
-// exclusivo de admin/super_admin (ver `puedeGestionar` abajo, y PUT/DELETE
-// /bloques en el backend). cliente no entra. Página "Puntos": el "Punto"
-// viejo (PlantsPage, retirado) fue absorbido por el "Bloque" -- esta es
-// ahora la única entidad de ubicación, y agrupa además las mediciones
-// tomadas ahí.
+// ─── BloquesPage ───
+// Route /puntos: super_admin/admin/tecnico can enter and create (POST /bloques is
+// open to all three); edit/disable/delete stay admin/super_admin only (see
+// `puedeGestionar` and PUT/DELETE /bloques). cliente cannot enter. The page
+// also groups the measurements taken at each point.
 export default function BloquesPage() {
   const { user: me } = useAuth();
   const esSuperAdmin = me?.groups?.includes('super_admin');
-  // tecnico puede entrar y CREAR puntos (el backend abre POST /bloques a
-  // los 3 roles), pero no editar/desactivar/eliminar -- eso sigue exclusivo
-  // de admin/super_admin (PUT/DELETE /bloques los rechaza con 403).
+  // tecnico can enter and CREATE points but not edit/disable/delete (PUT/DELETE /bloques answer 403).
   const puedeGestionar = me?.groups?.includes('super_admin') || me?.groups?.includes('admin');
-  // admin/tecnico: departamento/ciudad/afiliación del punto se auto-completan
-  // desde acá (GET /usuarios/me), nunca los elige la persona.
+  // admin/tecnico: the point's department/city/affiliation are auto-filled from
+  // here (GET /usuarios/me), never chosen.
   const { perfil } = useUsuarioPerfil();
 
   const { bloques, loading, error, mutating, mutError, crearBloque, editarBloque, eliminarBloque, refetch } = useGestionBloques();
   const { mediciones: medicionesResumen, loading: cargandoMediciones, error: errorMediciones } = useMediciones(LIMITE_DASHBOARD, { resumen: true });
   const filasSkeleton = useConteoRecordado('bloques:lista', bloques, loading);
-  // `enabled=esSuperAdmin`: evita el fetch (y el 403) de /empresas para
-  // admin -- solo hace falta la lista completa para el selector y la
-  // columna "Afiliación" de super_admin.
+  // `enabled=esSuperAdmin` avoids the /empresas fetch (and its 403) for admin;
+  // the full list is only needed for super_admin's selector and column.
   const { empresas } = useEmpresas(esSuperAdmin);
   const empresaNombrePorId = useMemo(
     () => Object.fromEntries(empresas.map(e => [e.id_empresa, e.nombre])),
@@ -455,8 +438,8 @@ export default function BloquesPage() {
   const [formError, setFormError] = useState(null);
   const [toast, setToast] = useState(null);
 
-  // La foto se aplica después de guardar el punto (la clave lleva su id). Si
-  // falla, el punto ya quedó guardado: se avisa en el aviso final.
+  // The photo is applied after the point is saved (its key includes the id). If it
+  // fails, the point is already saved and the final notice says so.
   const guardarPortada = async (idBloque, portada) => {
     if (!portada.archivo && !portada.quitar) return null;
     try {
@@ -499,23 +482,22 @@ export default function BloquesPage() {
       await editarBloque(bloque.id_bloque, { activo: activarDespues });
       setToast(activarDespues ? 'Punto activado correctamente.' : 'Punto desactivado correctamente.');
     } catch {
-      // mutError muestra el error en el banner sobre la tabla; el diálogo se
-      // cierra igual para que ese banner no quede tapado por el overlay.
+      // mutError shows the error in the banner above the table; the dialog closes
+      // anyway so the overlay does not cover that banner.
     } finally {
       setConfirmToggle(null);
     }
   };
 
-  // 409 si el punto (bloque) tiene mediciones asociadas -- el mensaje real
-  // del backend viaja tal cual en mutError (ver useBloques.eliminarBloque),
-  // se muestra sin reescribirlo en el banner sobre la tabla.
+  // 409 if the point (bloque) has measurements; the backend's message reaches
+  // mutError unchanged (see useBloques.eliminarBloque) and shows in the banner.
   const handleEliminar = async () => {
     if (!confirmEliminar) return;
     try {
       await eliminarBloque(confirmEliminar.bloque.id_bloque);
       setToast('Punto eliminado correctamente.');
     } catch {
-      // idem handleToggle: el error real queda en mutError.
+      // Same as handleToggle: the real error stays in mutError.
     } finally {
       setConfirmEliminar(null);
     }
@@ -540,7 +522,7 @@ export default function BloquesPage() {
     <>
 
       <div style={{ padding: 'var(--space-5)' }}>
-        {/* Encabezado */}
+        {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 'var(--space-3)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2-5)' }}>
             <span style={{ background: 'var(--accent-amber)', width: 3, height: 20, borderRadius: 2, display: 'inline-block' }} />
@@ -562,12 +544,12 @@ export default function BloquesPage() {
           Un punto de monitoreo pertenece a una zona y agrupa las mediciones tomadas en un mismo lugar.
         </p>
 
-        {/* Error de mutación */}
+        {/* Mutation error */}
         {mutError && (
           <AvisoEnLinea tone="error" style={{ marginBottom: 'var(--space-3-5)' }}>{mutError}</AvisoEnLinea>
         )}
 
-        {/* Tarjetas (móvil): una por punto, con las acciones rotuladas */}
+        {/* Cards (mobile): one per point, with labeled actions */}
         <ul className="puntos-cards" aria-label="Puntos">
           {loading
             ? Array.from({ length: filasSkeleton }).map((_, i) => <li key={i} className="punto-card punto-card--cargando" aria-hidden="true" />)
@@ -613,7 +595,7 @@ export default function BloquesPage() {
           )}
         </ul>
 
-        {/* Tabla (escritorio) */}
+        {/* Table (desktop) */}
         <div className="puntos-tabla" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)', fontFamily: 'var(--font-ui)' }}>
@@ -698,7 +680,7 @@ export default function BloquesPage() {
         </div>
       </div>
 
-      {/* ── Modal: Crear punto ── */}
+      {/* ── Modal: create point ── */}
       {showCreate && (
         <FormModal title="Nuevo punto" onClose={() => setShowCreate(false)} maxWidth={560} saving={mutating}>
           <BloqueForm
@@ -712,7 +694,7 @@ export default function BloquesPage() {
         </FormModal>
       )}
 
-      {/* ── Modal: Editar punto ── */}
+      {/* ── Modal: edit point ── */}
       {editBloque && (
         <FormModal title={`Editar: ${editBloque.nombre}`} onClose={() => setEditBloque(null)} maxWidth={560} saving={mutating}>
           <BloqueForm
@@ -722,7 +704,7 @@ export default function BloquesPage() {
         </FormModal>
       )}
 
-      {/* ── Confirm: activar / desactivar ── */}
+      {/* ── Confirm: activate / deactivate ── */}
       {confirmToggle && (
         <ConfirmDialog
           message={
@@ -738,7 +720,7 @@ export default function BloquesPage() {
         />
       )}
 
-      {/* ── Aviso: punto con mediciones no se puede eliminar ── */}
+      {/* ── Notice: a point with measurements cannot be deleted ── */}
       {avisoConMediciones && (() => {
         const { bloque } = avisoConMediciones;
         const activo = bloque.activo !== false;
@@ -765,7 +747,7 @@ export default function BloquesPage() {
         );
       })()}
 
-      {/* ── Confirm: eliminar ── */}
+      {/* ── Confirm: delete ── */}
       {confirmEliminar && (
         <ConfirmDialog
           message={`¿Eliminar permanentemente el punto ${confirmEliminar.bloque.nombre}? Esta acción no se puede deshacer.`}
@@ -777,7 +759,7 @@ export default function BloquesPage() {
         />
       )}
 
-      {/* ── Toast de éxito ── */}
+      {/* ── Success toast ── */}
       {toast && <Aviso message={toast} onDismiss={() => setToast(null)} />}
     </>
   );

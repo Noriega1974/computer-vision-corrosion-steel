@@ -7,8 +7,8 @@ import { useRefreshKey } from './RefreshKeyContext';
 // concurrent GETs, so KPIBar, the timeline and ColombiaMap share one request.
 export const LIMITE_DASHBOARD = 1000;
 
-// `resumen` pide al backend omitir máscaras y detecciones (la galería no las
-// usa y así caben 1000 mediciones en una respuesta).
+// `resumen` asks the backend to omit masks and detections (the gallery does not use
+// them, so 1000 measurements fit in one response).
 export function useMediciones(limit = 20, { resumen = false } = {}) {
   const { key: globalKey } = useRefreshKey();
   const [localKey, setLocalKey] = useState(0);
@@ -18,7 +18,7 @@ export function useMediciones(limit = 20, { resumen = false } = {}) {
 
   useEffect(() => {
     let cancelled = false;
-    // Solo mostramos el skeleton de carga si no tenemos datos en caché (stale-while-revalidate)
+    // Show the loading skeleton only with no cached data (stale-while-revalidate)
     if (mediciones.length === 0) {
       setLoading(true);
     }

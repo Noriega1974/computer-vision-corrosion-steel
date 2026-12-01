@@ -13,8 +13,7 @@ import {
   nivelLabel,
 } from '../lib/statusUtils';
 
-// Construye un mapa {id_bloque → nivel_corrosion_mas_reciente}. El "Punto"
-// viejo fue absorbido por el "Bloque"; cada medición trae `bloque_id`.
+// Builds {id_bloque → latest corrosion level}; each measurement carries `bloque_id`.
 function buildNivelMap(mediciones) {
   const map = {};
 
@@ -27,24 +26,14 @@ function buildNivelMap(mediciones) {
   return map;
 }
 
-// Tamaño "fijo en el mundo": antes el pin media 40px (52px seleccionado) en
-// TODOS los zooms -- gigante y sin relación con el nivel de acercamiento,
-// como si fuera un elemento de UI en vez de un objeto sobre el mapa. Ahora
-// el tamaño base es más chico y escala geométricamente con el zoom (cada
-// nivel de zoom multiplica el tamaño), acotado entre MIN/MAX_ESCALA para que
-// no desaparezca al alejar del todo ni tape el mapa al acercar al máximo.
-// El factor/tope anteriores (1.16 y 2.1x) saturaban el tope de crecimiento
-// apenas 5 niveles de zoom por encima del base -- es decir, desde "vista de
-// ciudad" en adelante el pin YA estaba en su tamaño máximo (26px -> 55px,
-// 34px -> 71px seleccionado), por eso se veían gigantes y se pisaban entre
-// sí al acercar a nivel de calle/cuadra. El crecimiento ahora es más lento
-// y el tope mucho más bajo, para que nunca deje de verse como un pin y
-// empiece a tapar el mapa.
-const ZOOM_BASE = 6; // mismo zoom inicial del mapa -- ahí la escala es 1x
+// World-fixed pin size: the base size is small and scales geometrically with zoom
+// (clamped between MIN/MAX_ESCALA) so pins neither vanish when zoomed out nor
+// cover the map when zoomed in.
+const ZOOM_BASE = 6; // initial map zoom, where the scale is 1x
 const FACTOR_POR_NIVEL = 1.10;
 const MIN_ESCALA = 0.6;
 const MAX_ESCALA = 1.35;
-// Diámetro base del punto (px) a zoom ZOOM_BASE.
+// Base dot diameter (px) at ZOOM_BASE.
 const TAMANO_BASE = 12;
 const TAMANO_BASE_SELECCIONADO = 16;
 
@@ -62,7 +51,7 @@ function escapeHtml(valor) {
     .replace(/'/g, '&#39;');
 }
 
-// Centro y zoom con los que abre el mapa (Universidad del Norte, Barranquilla).
+// Initial center and zoom (Universidad del Norte, Barranquilla).
 const VISTA_INICIAL = { centro: [11.0190, -74.8503], zoom: 17 };
 
 export default function ColombiaMap({
@@ -77,13 +66,10 @@ export default function ColombiaMap({
 
   const { mediciones } = useMediciones(LIMITE_DASHBOARD, { resumen: true });
 
-  // Zonas de empresa (polígonos que delimitan su área en el mapa). Para
-  // super_admin vienen de GET /empresas (todas). Para admin/tecnico/cliente
-  // ese endpoint es exclusivo de super_admin, así que se arma un array de
-  // una sola "empresa" con la zona propia expuesta en GET /usuarios/me
-  // (`empresa_zonas`, ver commit del botón "Centrar en mi zona") -- mismo
-  // shape ({nombre, zonas}) para que el efecto de dibujo de abajo no tenga
-  // que distinguir el caso.
+  // Company zones (polygons outlining their area). super_admin gets all from GET
+  // /empresas; other roles cannot call it, so a one-company array is built from the
+  // own zone in GET /usuarios/me (`empresa_zonas`), with the same {nombre, zonas}
+  // shape so the drawing effect below needs no special case.
   const { user } = useAuth();
   const esSuperAdmin = user?.groups?.includes('super_admin');
   const { empresas: empresasTodas } = useEmpresas(esSuperAdmin);
@@ -100,11 +86,10 @@ export default function ColombiaMap({
   const markersRef = useRef([]);
   const zonasRef = useRef([]);
 
-  // Nivel de zoom actual -- se usa para recalcular el tamaño de los pines
-  // "a tamaño fijo en el mundo" (ver escalaParaZoom más arriba).
+  // Current zoom level, used to rescale pins (see escalaParaZoom).
   const [zoom, setZoom] = useState(VISTA_INICIAL.zoom);
 
-  // Inicializar mapa Leaflet una sola vez
+  // Initialize the Leaflet map once
   useEffect(() => {
     if (mapInstanceRef.current) return;
 
@@ -112,8 +97,7 @@ export default function ColombiaMap({
     if (!L) return;
 
     const map = L.map(mapRef.current, {
-      // Vista de bienvenida: campus de la Universidad del Norte, donde están
-      // los puntos del proyecto.
+      // Initial view: Universidad del Norte campus, where the project's points are.
       center: VISTA_INICIAL.centro,
       zoom: VISTA_INICIAL.zoom,
       zoomControl: true,
@@ -133,7 +117,7 @@ export default function ColombiaMap({
 
     mapInstanceRef.current = map;
 
-    // Asegurar que Leaflet recalcule el tamaño del contenedor para evitar zonas grises
+    // Make Leaflet recalculate the container size to avoid gray areas
     const invalidateTimer = setTimeout(() => {
       map.invalidateSize();
     }, 250);
@@ -156,7 +140,7 @@ export default function ColombiaMap({
     };
   }, []);
 
-  // Actualizar marcadores
+  // Update markers
   useEffect(() => {
     const L = window.L;
 
@@ -192,9 +176,8 @@ export default function ColombiaMap({
         typeof window !== 'undefined' &&
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-      // Marcador tipo "punto" geoespacial limpio. El tamaño escala con el
-      // zoom (ver escalaParaZoom), acotado por MIN/MAX_ESCALA para que el
-      // punto nunca tape el mapa al acercar.
+      // Clean geospatial dot marker; size scales with zoom (see escalaParaZoom),
+      // clamped by MIN/MAX_ESCALA.
       const escala = escalaParaZoom(zoom);
       const dotSize = Math.round((isSelected ? TAMANO_BASE_SELECCIONADO : TAMANO_BASE) * escala);
       const wrapperSize = dotSize * 2;
@@ -330,9 +313,8 @@ export default function ColombiaMap({
     zoom
   ]);
 
-  // Zonas de empresa: un polígono por cada {puntos: [{lat,lng}, ...]}
-  // declarado en `empresas[].zonas` -- sin pin, solo el área con un tooltip
-  // mostrando el nombre de la empresa al pasar el mouse.
+  // Company zones: one polygon per {puntos: [{lat,lng}, ...]} in `empresas[].zonas`;
+  // no pin, just the area with a tooltip showing the company name on hover.
   useEffect(() => {
     const L = window.L;
     if (!L || !mapInstanceRef.current) return;
@@ -358,7 +340,7 @@ export default function ColombiaMap({
     });
   }, [empresas]);
 
-  // Llevar el mapa hasta la ubicación seleccionada
+  // Fly to the selected location
   useEffect(() => {
     const lat = selectedPunto?.coordenadas?.lat;
     const lng = selectedPunto?.coordenadas?.lng;
@@ -378,8 +360,7 @@ export default function ColombiaMap({
     );
   }, [selectedPunto]);
 
-  // Centrar el mapa en una afiliación elegida desde la lista de afiliaciones -- encuadra
-  // TODAS sus zonas juntas (una empresa puede tener varias manchas).
+  // Center on an affiliation picked from the list, framing ALL its zones together.
   useEffect(() => {
     const L = window.L;
     const zonas = selectedZona?.zonas ?? [];
@@ -393,9 +374,7 @@ export default function ColombiaMap({
   }, [selectedZona]);
 
   const puntosCount = puntos.length;
-  // El cartel de "sin ubicaciones" tapaba el mapa entero (zIndex sobre el
-  // mapa) aunque ya hubiera una zona dibujada -- ahora solo aparece si
-  // tampoco hay ninguna zona que mostrar.
+  // The "no locations" notice only shows when there is also no zone to display.
   const hayZonas = empresas.some(e => (e.zonas ?? []).length > 0);
 
   return (
@@ -409,7 +388,7 @@ export default function ColombiaMap({
       }}
     >
 
-      {/* Leyenda de niveles */}
+      {/* Level legend */}
       <div
         style={{
           padding: '8px 14px',
@@ -473,7 +452,7 @@ export default function ColombiaMap({
         </div>
       </div>
 
-      {/* Mapa */}
+      {/* Map */}
       <div
         style={{
           flex: 1,

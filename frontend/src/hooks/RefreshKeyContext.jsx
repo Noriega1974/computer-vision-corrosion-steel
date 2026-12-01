@@ -1,11 +1,10 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 
-// Contexto global para invalidar la caché de todos los hooks de datos.
-// Llamar invalidate() después de un upload, edición o borrado exitoso para
-// refrescar la UI. No hay recarga automática periódica.
+// Global context to invalidate the cache of every data hook. Call invalidate() after a
+// successful upload, edit or delete to refresh the UI. There is no periodic auto-reload.
 
-// Clave de la antigua preferencia "Actualización automática" (ya eliminada).
-// Se borra al cargar para que los navegadores viejos dejen de guardarla.
+// Key of the removed "Actualización automática" preference; cleared on load so older
+// browsers stop keeping it.
 const LEGACY_AUTOREFRESH_KEY = 'corria-auto-refresh';
 
 const RefreshKeyContext = createContext({
@@ -21,7 +20,7 @@ export function RefreshKeyProvider({ children }) {
     try {
       localStorage.removeItem(LEGACY_AUTOREFRESH_KEY);
     } catch {
-      // localStorage no disponible (modo privado, etc.): nada que limpiar.
+      // localStorage unavailable (private mode, etc.): nothing to clean.
     }
   }, []);
 

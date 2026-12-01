@@ -3,15 +3,15 @@ import { parseNumericStrings } from './numericStrings.js';
 
 const BASE_URL = import.meta.env.VITE_API_URL || '';
 
-// Obtiene el idToken actual de Cognito para inyectarlo en cada request
+// Current Cognito idToken, injected in every request
 async function getIdToken() {
   const session = await fetchAuthSession();
   return session.tokens?.idToken?.toString();
 }
 
-// fetch lanza TypeError ("Failed to fetch") cuando no hay respuesta legible:
-// sin red, servidor caído o CORS bloqueado. Se traduce a un mensaje que el
-// usuario pueda entender; los errores HTTP siguen su camino normal.
+// fetch throws TypeError ("Failed to fetch") when there is no readable response
+// (offline, server down, CORS). Translated to a user-friendly message; HTTP errors
+// follow the normal path.
 async function fetchConRedLegible(url, options) {
   try {
     return await fetch(url, options);
@@ -23,7 +23,7 @@ async function fetchConRedLegible(url, options) {
   }
 }
 
-// Mensaje para el usuario cuando el backend no envía `error`/`message`.
+// User-facing message when the backend sends no `error`/`message`.
 function mensajeAmigable(status) {
   if (status === 403) return 'No tienes permiso para hacer esto. Si crees que es un error, contacta a un administrador.';
   if (status === 404) return 'No encontramos lo que buscas. Puede que se haya eliminado.';
@@ -34,8 +34,8 @@ function mensajeAmigable(status) {
   return 'Ocurrió un error inesperado. Inténtalo de nuevo.';
 }
 
-// En el backend "bloque" siempre significa Punto en la interfaz. Solo se
-// reemplaza la palabra completa, conservando mayúsculas.
+// In the backend "bloque" always means Punto in the UI. Only the whole word is
+// replaced, preserving case.
 function bloqueAPunto(texto) {
   return texto.replace(/\bbloque(s?)(?![\p{L}\d_])/giu, (m, plural) => {
     const base = m.slice(0, 6);
@@ -61,7 +61,7 @@ async function request(method, path, body) {
 
   const res = await fetchConRedLegible(`${BASE_URL}${path}`, options);
 
-  // 401 → emitir evento global para que AuthContext fuerce el logout
+  // 401 → global event so AuthContext forces logout
   if (res.status === 401) {
     window.dispatchEvent(new CustomEvent('auth:unauthorized'));
     const err = new Error('Sesión expirada. Por favor vuelve a iniciar sesión.');
@@ -74,34 +74,27 @@ async function request(method, path, body) {
     let message = mensajeAmigable(res.status);
     try {
       const errBody = await res.json();
-      // El backend devuelve {"error": "..."} en todos los endpoints; se
-      // deja el chequeo de "message" como respaldo por si algún handler
-      // difiere.
+      // The backend returns {"error": "..."} on every endpoint; "message" is a fallback.
       if (errBody.error) message = bloqueAPunto(String(errBody.error));
       else if (errBody.message) message = bloqueAPunto(String(errBody.message));
-    } catch { /* sin cuerpo JSON */ }
-    // `status` viaja en el error para que quien llama pueda distinguir un
-    // 403 (sin permiso / sin registro) de un 500 o un fallo de red, sin
-    // tener que parsear el texto del mensaje.
+    } catch { /* no JSON body */ }
+    // `status` travels in the error so callers can tell a 403 (no permission/record)
+    // from a 500 or a network failure without parsing the message.
     const err = new Error(message);
     err.status = res.status;
     throw err;
   }
 
-  // 204 No Content no tiene cuerpo
+  // 204 No Content has no body
   if (res.status === 204) return null;
 
   return res.json().then(parseNumericStrings);
 }
 
-// Dedup de GETs concurrentes: si dos o más llamadas piden la misma URL casi
-// al mismo tiempo (p. ej. varios componentes del dashboard montando juntos
-// y pegándole cada uno a /mediciones/recientes), la segunda y siguientes
-// reciben la MISMA promesa en vez de disparar un fetch nuevo. Sin TTL ni
-// cache persistente: la entrada se borra apenas la promesa resuelve (éxito
-// o error), así que solo colapsa llamadas simultáneas idénticas -- nunca
-// sirve datos viejos a una llamada posterior. Nunca se aplica a
-// POST/PUT/PATCH/DELETE (esas son mutaciones y jamás deben deduplicarse).
+// Dedup of concurrent GETs: simultaneous calls for the same URL share ONE promise
+// instead of firing new fetches. No TTL or persistent cache: the entry is removed as
+// soon as the promise settles, so it never serves stale data. Never applied to
+// POST/PUT/PATCH/DELETE (mutations must not be deduplicated).
 const getsEnVuelo = new Map();
 
 export const apiGet = (path) => {
@@ -119,12 +112,11 @@ export const apiPut = (path, body) => request('PUT', path, body);
 export const apiPatch = (path, body) => request('PATCH', path, body);
 export const apiDelete = (path) => request('DELETE', path);
 
-// Sube un archivo a S3 con un POST prefirmado ({url, fields} de
-// POST /medicion/upload-url). S3 exige los campos primero y el archivo AL
-// FINAL; no se fija Content-Type a mano (el navegador arma el multipart).
-// `onProgress(fraction)` es opcional (0..1). fetch no expone el progreso de
-// subida, así que con callback se usa XMLHttpRequest; sin él, el camino
-// original con fetch queda intacto.
+// Uploads a file to S3 with a presigned POST ({url, fields} from POST
+// /medicion/upload-url). S3 requires the fields first and the file LAST; Content-Type
+// is not set by hand (the browser builds the multipart). `onProgress(fraction)` is
+// optional (0..1): fetch exposes no upload progress, so with a callback XMLHttpRequest
+// is used; without it the plain fetch path is unchanged.
 export async function apiSubirS3({ url, fields }, file, onProgress, signal) {
   const form = new FormData();
   Object.entries(fields).forEach(([k, v]) => form.append(k, v));

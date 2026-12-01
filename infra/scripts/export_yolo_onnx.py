@@ -1,25 +1,17 @@
 #!/usr/bin/env python3
-"""
-Exports the final YOLOv8n-seg checkpoint (Ultralytics .pt) to ONNX and checks
-the result numerically against PyTorch.
+"""Export the final YOLOv8n-seg checkpoint (Ultralytics .pt) to ONNX and check the result numerically against PyTorch.
 
-DEVELOPMENT tool: needs ultralytics and torch (conda env `corrosion-ml`),
-which do NOT ship in the Lambda. The resulting .onnx (~13 MB) is not
-versioned in git; it lives in corrosion-ml/4_corrida3/modelos/ and is
-uploaded to S3 by hand (see docs/runbook_unet.md).
+DEVELOPMENT tool: needs ultralytics and torch, which do NOT ship in the Lambda. The resulting .onnx
+(~13 MB) is not versioned in git; it is uploaded to S3 by hand (see docs/runbook_unet.md).
 
 Usage:
-    python scripts/export_yolo_onnx.py \\
-        --weights .../modelo_final_ft_fp32/weights/epoch80.pt \\
-        --out     ~/projects/corrosion-ml/4_corrida3/modelos/yolo_final_ep80_1024.onnx \\
-        --check-images foto1.jpg foto2.jpg foto3.jpg
+python scripts/export_yolo_onnx.py --weights <epoch80.pt> --out <yolo.onnx> --check-images a.jpg b.jpg c.jpg
 
 Decisions:
-  * opset 17 (onnxruntime 1.16.3 in the Lambda layer supports up to 19).
-  * fixed 1x3x1024x1024 input, no NMS in the graph: NMS, mask decoding and
-    the letterbox are done in yolo_model.py, the same code the Lambda runs.
-  * simplify=False: no extra dependency (onnxslim) and a graph that maps 1:1
-    to the PyTorch model.
+* opset 17 (the Lambda layer's onnxruntime 1.16.3 supports up to 19).
+* fixed 1x3x1024x1024 input, no NMS in the graph: NMS, mask decoding and letterbox live in
+  yolo_model.py, the same code the Lambda runs.
+* simplify=False: no extra dependency (onnxslim) and a graph that maps 1:1 to the PyTorch model.
 """
 import argparse
 import hashlib

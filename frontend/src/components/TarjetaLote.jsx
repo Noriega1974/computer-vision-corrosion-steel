@@ -32,8 +32,8 @@ function EstadoLoteBadge({ estado }) {
   );
 }
 
-// Tarjeta de lote como objeto único con sus 7 atributos:
-// portada, nombre, fecha, cantidad, peor nivel, % máx. y estado.
+// Batch card as a single object with its 7 attributes: cover, name, date, count,
+// worst level, max % and status.
 export default function TarjetaLote({ lote, onClick, compacta = false }) {
   const [imgError, setImgError] = useState(false);
   const peorNivel = lote?.peorNivel ?? 0;
@@ -269,7 +269,7 @@ export default function TarjetaLote({ lote, onClick, compacta = false }) {
   );
 }
 
-// Vista detallada de las particularidades de un lote al abrirlo.
+// Detailed view of a batch's particulars when opened.
 export function FichaDetalleLote({ lote, onVolver, textoVolver = '← Volver', acciones = null, compacta = false }) {
   if (!lote) return null;
   const peorNivel = lote.peorNivel ?? 0;
@@ -292,8 +292,8 @@ export function FichaDetalleLote({ lote, onVolver, textoVolver = '← Volver', a
         fontFamily: 'var(--font-ui)', fontVariantNumeric: 'tabular-nums',
       }}>
         {onVolver && (
-          // Botón secundario con contorno marcado y texto principal: se distingue de los chips
-          // sin pasar del alto de los botones de acciones (mismo relleno que "Seleccionar lote completo").
+          // Secondary button with a strong outline and primary text: stands out from the chips
+          // without exceeding the action buttons' height (same padding as "Seleccionar lote completo").
           <button type="button" onClick={onVolver} style={{
             display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 10px',
             background: 'var(--bg-card-solid)', border: '1px solid var(--border-strong)', borderRadius: 7,
@@ -393,7 +393,7 @@ export function FichaDetalleLote({ lote, onVolver, textoVolver = '← Volver', a
         {acciones}
       </div>
 
-      {/* Particularidades del lote */}
+      {/* Batch particulars */}
       <div style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',

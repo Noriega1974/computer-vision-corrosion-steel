@@ -2,9 +2,9 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiGet } from '../lib/apiClient';
 import { useRefreshKey } from './RefreshKeyContext';
 
-// `completo` trae hasta 500 fotos del punto sin máscaras ni detecciones (la
-// página de un punto en la galería); por defecto el backend entrega 50.
-// `limite` (1-500) pide solo las N más recientes (p. ej. 1 para la última medición).
+// `completo` returns up to 500 of the point's photos without masks or detections (a
+// point's gallery page); by default the backend returns 50. `limite` (1-500) asks only
+// for the N most recent (e.g. 1 for the latest measurement).
 export function useMedicionesPunto(idPunto, { completo = false, limite = null } = {}) {
   const { key: globalKey } = useRefreshKey();
   const [localKey, setLocalKey] = useState(0);
@@ -21,9 +21,9 @@ export function useMedicionesPunto(idPunto, { completo = false, limite = null } 
       return;
     }
     let cancelled = false;
-    // Si cambió el punto, la lista anterior pertenece a otro: se limpia para
-    // no mostrar mediciones ajenas mientras llegan las nuevas. En un refresco
-    // del mismo punto se conserva la lista para evitar parpadeo.
+    // If the point changed, the previous list belongs to another: clear it so foreign
+    // measurements are not shown while the new ones load. A refresh of the same point
+    // keeps the list to avoid flicker.
     const cambioDePunto = idPuntoPrevio.current !== idPunto;
     idPuntoPrevio.current = idPunto;
     if (cambioDePunto) {

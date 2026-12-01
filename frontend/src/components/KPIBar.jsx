@@ -46,8 +46,8 @@ const estiloTextoValor = {
   fontFamily: 'var(--font-ui)', fontSize: 'var(--text-md)', fontWeight: 600, letterSpacing: 0,
 };
 
-// Cada tarjeta responde una pregunta; las lineas finas entre celdas las pone
-// .kpi-celda en index.css. `valor` y `etiqueta` son la pareja numero + pregunta.
+// Each card answers one question; thin rules between cells come from .kpi-celda in
+// index.css. `valor` and `etiqueta` are the number + question pair.
 function Tarjeta({ etiqueta, valor, color, cargando, children }) {
   return (
     <div className="kpi-celda" aria-busy={cargando || undefined}>
@@ -60,7 +60,7 @@ function Tarjeta({ etiqueta, valor, color, cargando, children }) {
   );
 }
 
-// Barra apilada con los 4 colores de nivel. El texto accesible es la leyenda.
+// Stacked bar with the 4 level colors. The accessible text is the legend.
 function BarraNiveles({ porNivel }) {
   const segmentos = segmentosBarra(porNivel);
   const texto = resumenNiveles(porNivel);
@@ -105,8 +105,8 @@ export default function KPIBar({ empresaId = null }) {
   const [verSubieron, setVerSubieron] = useState(false);
   const idLista = useId();
 
-  // Con datos en cache, una recarga fallida los conserva; solo un fallo sin
-  // datos es un estado de error (nunca mostrar 0 como si fuera real).
+  // With cached data a failed reload keeps it; only a failure with no data is an error
+  // state (never show 0 as if it were real).
   const sinDatos = Boolean(error) && !datos;
   const cargando = loading && !datos;
   const vacio = !cargando && !sinDatos && sinPuntos(datos);

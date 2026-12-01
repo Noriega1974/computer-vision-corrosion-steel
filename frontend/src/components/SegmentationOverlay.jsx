@@ -1,22 +1,21 @@
 import React, { useEffect, useRef } from 'react';
 
 /**
- * Renderiza una máscara de segmentación canvas sobre la imagen de medición.
+ * Draws a segmentation mask canvas over the measurement image.
  *
- * Props esperadas (cuando el backend las implemente):
- *   @param {string} imagenUrl - URL de la imagen base
- *   @param {Array}  mascaras  - Array de objetos con polígonos de las áreas detectadas:
+ * Props:
+ *   @param {string} imagenUrl - base image URL
+ *   @param {Array}  mascaras  - polygons of the detected areas:
  *                               [{ puntos: [{x, y}], color?: string, opacidad?: number }]
- *                               donde x/y están en rango [0, 1] relativo a la imagen
- *   @param {Object} contorno  - (opcional) contorno de la placa: { puntos: [{x, y}] } en [0, 1];
- *                               se dibuja en verde, solo línea, sobre los polígonos
- *   @param {number} zoom     - (opcional) zoom CSS que el padre aplica a toda la caja (ZoomPan);
- *                               el lienzo se dibuja a mayor resolución y con trazos de grosor
- *                               constante en pantalla, sin perder la alineación con la foto
+ *                               with x/y in [0, 1] relative to the image
+ *   @param {Object} contorno  - (optional) plate outline { puntos: [{x, y}] } in [0, 1];
+ *                               drawn as a green line over the polygons
+ *   @param {number} zoom      - (optional) CSS zoom the parent applies to the whole box (ZoomPan);
+ *                               the canvas is drawn at higher resolution with constant on-screen
+ *                               stroke width, staying aligned with the photo
  *
- * TODO: el backend actualmente no devuelve datos de segmentación por píxel/polígono.
- *       Solo expone nivel_corrosion, area_corroida_pct y confianza_promedio.
- *       Cuando el backend devuelva los polígonos, conectar aquí sin cambiar la interfaz.
+ * TODO: the backend does not yet return per-pixel/polygon segmentation (only
+ * nivel_corrosion, area_corroida_pct and confianza_promedio); wire it here when it does.
  */
 export default function SegmentationOverlay({ imagenUrl, mascaras = [], contorno = null, boxStyle, imgStyle, zoom = 1 }) {
   const canvasRef = useRef(null);
@@ -34,9 +33,8 @@ export default function SegmentationOverlay({ imagenUrl, mascaras = [], contorno
 
     const draw = () => {
       if (!img.naturalWidth) return;
-      // Con object-fit: contain la imagen visible no ocupa toda la caja: se
-      // calcula el rectángulo real (con franjas a los lados o arriba/abajo)
-      // para que los polígonos [0, 1] caigan sobre la imagen y no sobre la caja.
+      // With object-fit: contain the visible image does not fill the box: compute the
+      // real rectangle so [0, 1] polygons land on the image, not on the box.
       const boxW = img.clientWidth;
       const boxH = img.clientHeight;
       const escala = Math.min(boxW / img.naturalWidth, boxH / img.naturalHeight);
@@ -45,8 +43,8 @@ export default function SegmentationOverlay({ imagenUrl, mascaras = [], contorno
       const offX = (boxW - w) / 2;
       const offY = (boxH - h) / 2;
 
-      // Resolución del lienzo: sube con el zoom (escalones de 1x, 2x, 4x, 8x
-      // para no redimensionarlo en cada giro de rueda), con tope de 4096 px.
+      // Canvas resolution grows with zoom in steps (1x, 2x, 4x, 8x) to avoid resizing
+      // on every wheel tick, capped at 4096 px.
       const z = zoomRef.current;
       const escalon = z <= 1 ? 1 : z <= 2 ? 2 : z <= 4 ? 4 : 8;
       const k = Math.max(1, Math.min(escalon * (window.devicePixelRatio || 1), 4096 / Math.max(boxW, boxH)));
@@ -84,7 +82,7 @@ export default function SegmentationOverlay({ imagenUrl, mascaras = [], contorno
     dibujarRef.current = draw;
     if (img.complete && img.naturalWidth > 0) draw();
     img.addEventListener('load', draw);
-    // La caja es responsive: se redibuja cuando cambia su tamaño.
+    // The box is responsive: redraw when its size changes.
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(draw) : null;
     ro?.observe(img);
     return () => {
@@ -94,7 +92,7 @@ export default function SegmentationOverlay({ imagenUrl, mascaras = [], contorno
     };
   }, [mascaras, contorno]);
 
-  // Redibuja al cambiar el zoom (resolución y grosor de los trazos).
+  // Redraw on zoom change (resolution and stroke width).
   useEffect(() => { dibujarRef.current?.(); }, [zoom]);
 
   if (!imagenUrl) return null;

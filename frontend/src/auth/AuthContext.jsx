@@ -49,7 +49,7 @@ export function parseAuthError(err, { modo = 'email', contexto = 'login' } = {})
   }
 }
 
-// Extrae sub, email, nombre y grupos del idToken de Cognito
+// Extracts sub, email, name and groups from the Cognito idToken
 function buildUserFromSession(session) {
   const payload = session.tokens?.idToken?.payload || {};
   const sub = payload.sub || '';
@@ -59,10 +59,9 @@ function buildUserFromSession(session) {
   return { sub, email, name, groups };
 }
 
-// Determina la ruta inicial tras autenticarse o entrar a "/":
-// la primera vez que esta cuenta ingresa en el navegador (o tras completar
-// el cambio de contraseña inicial) va a /que-es-pixelrust; en ingresos
-// posteriores va directo a /dashboard.
+// Initial route after authenticating or entering "/": the first time this account
+// signs in on the browser (or after the initial password change) it goes to
+// /que-es-pixelrust; afterwards straight to /dashboard.
 export function obtenerRutaInicial(user, forzarBienvenida = false, marcarVista = true) {
   const id = user?.sub || user?.email || user?.name;
   if (!id) return '/dashboard';
@@ -83,11 +82,11 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Verificar sesión existente al montar
+  // Check for an existing session on mount
   useEffect(() => {
     (async () => {
       try {
-        await getCurrentUser(); // lanza si no hay sesión activa
+        await getCurrentUser(); // throws if there is no active session
         const session = await fetchAuthSession();
         setUser(buildUserFromSession(session));
       } catch {
@@ -98,7 +97,7 @@ export function AuthProvider({ children }) {
     })();
   }, []);
 
-  // Escuchar el evento de 401 emitido por apiClient
+  // Listen for the 401 event emitted by apiClient
   useEffect(() => {
     const handler = () => {
       setUser(null);
@@ -112,12 +111,12 @@ export function AuthProvider({ children }) {
     try {
       const result = await signIn({ username: email, password });
 
-      // Cognito requiere que el usuario establezca su contraseña en el primer ingreso
+      // Cognito requires the user to set a password on first sign-in
       if (result.nextStep?.signInStep === 'CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED') {
         return { needsNewPassword: true };
       }
 
-      // Otros challenges no soportados (MFA, etc.)
+      // Other unsupported challenges (MFA, etc.)
       if (result.nextStep?.signInStep !== 'DONE' && result.nextStep?.signInStep !== undefined) {
         throw Object.assign(new Error('additional step required'), { name: 'PasoAdicionalRequerido' });
       }
@@ -131,7 +130,7 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  // Completa el challenge NEW_PASSWORD_REQUIRED con la nueva contraseña elegida por el usuario
+  // Completes the NEW_PASSWORD_REQUIRED challenge with the user's chosen password
   const confirmNewPassword = useCallback(async (nuevaContraseña) => {
     try {
       await confirmSignIn({ challengeResponse: nuevaContraseña });

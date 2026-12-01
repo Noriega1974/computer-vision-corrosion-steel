@@ -1,47 +1,18 @@
-"""
-pf-corrosion - Lambda de mediciones.
+"""pf-corrosion measurements Lambda.
 
-Almacenamiento: tabla fusionada puntos+mediciones. Los registros de
-medición usan sort key "MED#{timestamp}". `id_punto` es un identificador
-opaco para este handler -- nunca resuelve un registro "padre" con
-sk="METADATA" (eso era el punto viejo, retirado en la fusión punto→bloque,
-ver lambda_src/api_puntos). Hoy `id_punto` vale el `id_bloque` (BLQ-...) de
-la medición; a este handler no le importa, solo lo usa como clave.
+Storage: merged points+measurements table; measurement records use sort key "MED#{timestamp}".
+`id_punto` is opaque here (today it holds the block id, BLQ-...). No POST: measurements are
+created by lambda_src/inference. Every read is filtered by the caller's empresa_id unless the
+caller is super_admin.
 
-Rutas:
-  GET    /mediciones/{id_punto}    → historial de un punto, filtrado por empresa (cualquier rol)
-                                      ?limite=N (def. 50, máx. 500), ?resumen=1 quita campos pesados,
-                                      ?id_medicion=X devuelve solo esa medicion (completa),
-                                      ?desde=YYYY-MM-DD&hasta=YYYY-MM-DD acota por día local de
-                                      Colombia (UTC-5); con rango el límite por defecto es el máximo
-                                      (500) y la respuesta trae `truncado` (true si hay más)
-  GET    /mediciones/resumen-diario → agregados por día local (UTC-5) de un año:
-                                      ?anio=YYYY (obligatorio), ?id_punto=BLQ-... (opcional),
-                                      ?empresa_id=EMP-... (opcional, solo lo respeta super_admin);
-                                      solo lectura, pagina todo (sin el tope de 1000)
-  GET    /indicadores              → indicadores globales del sistema (ver `_indicadores`):
-                                      ?empresa_id=EMP-... (opcional, solo lo respeta super_admin)
-  GET    /mediciones/recientes     → últimas N mediciones, filtrado por empresa (cualquier rol)
-                                      ?limit=N (def. 20, máx. 1000), ?resumen=1 quita campos pesados,
-                                      ?desde=YYYY-MM-DD&hasta=YYYY-MM-DD acota por día local (UTC-5)
-                                      sobre el GSI; con rango el límite por defecto es 1000 y la
-                                      respuesta trae `truncado`. `limit`/`limite` (ambos nombres valen) no numérico → 400
-  DELETE /mediciones/{id_punto}    → elimina una medición puntual (super_admin/admin/tecnico;
-                                      el tecnico solo las que él mismo tomó)
-                                      requiere querystring ?id_medicion=MED-...
-  POST   /mediciones/lote/eliminar → elimina varias (máx. 100), body {"items":[{id_punto,id_medicion}]}
-  POST   /mediciones/lote/mover    → mueve varias a otro punto, body {"items":[...],"destino_bloque_id"}
-                                      ambas responden 200 {"ok":[id_medicion],"error":[{id_medicion,motivo}]}
-  PATCH  /mediciones/{id_punto}    → renombra la foto de una medición (admin/super_admin)
-                                      mismo ?id_medicion=MED-... y mismas reglas que DELETE;
-                                      body {"nombre": "..."} ("" quita el nombre)
-
-RBAC multi-empresa: no hay POST acá (la creación de mediciones ocurre en
-lambda_src/inference, ver ese handler para el bloqueo de `cliente` y la
-resolución de empresa_id al crear). Esta lambda solo lee/borra, así que el
-único cambio es filtrar por el empresa_id del caller (`_usuario_actual`,
-replicado de api_usuarios/handler.py — no hay módulo compartido entre
-lambdas) salvo que sea super_admin, que ve todas las empresas.
+Routes:
+GET    /mediciones/{id_punto}      history of one point (?limite, ?resumen=1, ?id_medicion, ?desde/?hasta)
+GET    /mediciones/resumen-diario  per-day aggregates (UTC-5) for ?anio=YYYY
+GET    /indicadores                global indicators (see `_indicadores`)
+GET    /mediciones/recientes       latest N measurements (?limit, ?resumen=1, ?desde/?hasta)
+DELETE /mediciones/{id_punto}      delete one (?id_medicion=MED-...; tecnico only their own)
+POST   /mediciones/lote/{eliminar,mover,renombrar}  batch actions (max 100 items)
+PATCH  /mediciones/{id_punto}      rename a photo (admin/super_admin)
 """
 import json
 import math
@@ -67,32 +38,30 @@ REGION = os.environ["REGION"]
 
 SK_MEDICION_PREFIJO = "MED#"
 
-# Roles que pueden eliminar, mover y renombrar mediciones (cliente solo lee).
+# Roles that can delete, move and rename measurements (cliente is read-only).
 ROLES_GESTION = ("super_admin", "admin", "tecnico")
 CAMPOS_S3 = ("s3_key_imagen", "s3_key_thumbnail", "s3_key_resultado")
 LOTE_MAX = 100
 
 LIMITE_RECIENTES_MAX = 1000
 LIMITE_PUNTO_MAX = 500
-# Tope de páginas por consulta: acota el costo si el filtro por empresa
-# descarta casi todo (el Limit de DynamoDB cuenta ítems ANTES del filtro).
+# Page cap per query: bounds the cost when the company filter drops almost everything
+# (the DynamoDB Limit counts items BEFORE the filter).
 MAX_PAGINAS = 40
-# Campos que pesan (máscaras, detecciones, ...) y que la galería no usa: con
-# ?resumen=1 se omiten para que 1000 mediciones quepan en los 6 MB de respuesta.
-# `area_base` NO se omite (la galería indica sobre qué se calculó el %); el
-# contorno de la placa sí, igual que las máscaras.
+# Heavy fields (masks, detections, ...) the gallery does not use: omitted with ?resumen=1 so 1000
+# measurements fit the 6 MB response. `area_base` is kept (the gallery shows what the % was
+# computed on); the plate outline is dropped like the masks.
 CAMPOS_PESADOS = ("mascaras", "detecciones", "inferencia_local", "clima", "contorno_placa")
 
-# Mismo criterio que lambda_src/inference (_nombre_foto): no hay módulo
-# compartido entre lambdas, así que se replica.
+# Same rule as lambda_src/inference (_nombre_foto); copied because no module is shared between lambdas.
 NOMBRE_MAX = 80
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
-# Colombia no tiene horario de verano: el día local es siempre UTC-5.
+# Colombia has no daylight saving time: the local day is always UTC-5.
 TZ_LOCAL = timezone(timedelta(hours=-5))
 _FECHA_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
-# Primer año con datos (el proyecto arrancó en 2026) y tope de páginas del resumen
-# diario (cada página lee hasta 1 MB; protege el costo si el filtro descarta casi todo).
+# First year with data, and page cap of the daily summary (each page reads up to 1 MB; bounds the
+# cost when the filter drops almost everything).
 ANIO_MIN = 2026
 MAX_PAGINAS_RESUMEN = 200
 
@@ -101,13 +70,13 @@ tabla = dynamodb.Table(TABLA_MEDICIONES)
 tabla_usuarios = dynamodb.Table(TABLA_USUARIOS)
 tabla_bloques = dynamodb.Table(TABLA_BLOQUES)
 tabla_empresas = dynamodb.Table(TABLA_EMPRESAS)
-# Cliente de bajo nivel (con la conversión de tipos de boto3) para TransactWriteItems.
+# Low-level client (with boto3 type conversion) for TransactWriteItems.
 cliente_ddb = dynamodb.meta.client
 s3 = boto3.client("s3", region_name=REGION)
 
 
 class DecimalEncoder(json.JSONEncoder):
-    """Convierte Decimal a float al serializar la respuesta JSON para el cliente."""
+    """Convert Decimal to float when serializing the JSON response."""
     def default(self, obj):
         if isinstance(obj, Decimal):
             return float(obj)
@@ -130,10 +99,9 @@ def _claims(event: dict) -> dict:
 
 
 def _resolver_usuario_actual(event: dict) -> dict | None:
-    """Resuelve el ítem completo (rol, empresa_id, id_usuario, ...) del
-    usuario autenticado a partir de `sub` (claim del JWT), vía el GSI
-    cognito-sub-index de la tabla `usuarios`. Replicado igual en
-    api_usuarios/handler.py — no hay módulo compartido entre lambdas."""
+    """Full `usuarios` item (role, empresa_id, id_usuario, ...) of the caller, by JWT `sub`, via the
+    cognito-sub-index GSI. Same code as api_usuarios/handler.py (no shared module between lambdas).
+    """
     sub = _claims(event).get("sub", "")
     if not sub:
         return None
@@ -147,9 +115,7 @@ def _resolver_usuario_actual(event: dict) -> dict | None:
 
 
 def _usuario_actual(event: dict) -> dict | None:
-    """Memoiza `_resolver_usuario_actual` por invocación (en el propio event):
-    el gate de cuenta inactiva y la ruta llaman a esto en la misma petición y
-    así la tabla `usuarios` se lee una sola vez."""
+    """Memoize `_resolver_usuario_actual` per invocation (on the event) so `usuarios` is read once."""
     if not isinstance(event, dict):
         return _resolver_usuario_actual(event)
     if "_usuario_actual_cache" not in event:
@@ -157,20 +123,53 @@ def _usuario_actual(event: dict) -> dict | None:
     return event["_usuario_actual_cache"]
 
 
-# ── Cuenta o afiliación desactivada ──────────────────────────────────────────
-# Copia idéntica en api_mediciones, api_puntos e inference (no hay módulo
-# compartido entre lambdas): si cambia una, cambian las tres.
+# ── Read-only demo role ──
+# Same code in api_usuarios, api_puntos, api_mediciones and inference (no shared module): keep the four in sync.
+
+ROL_DEMO = "demo"
+MENSAJE_DEMO_SOLO_LECTURA = "La cuenta de demostración es de solo lectura"
+METODOS_LECTURA = ("GET", "HEAD", "OPTIONS")
+
+
+def _es_demo_por_claims(event: dict) -> bool:
+    """True if the JWT `cognito:groups` claim lists `demo` (string "demo", "[a demo]", "a,demo" or a list)."""
+    try:
+        grupos = _claims(event).get("cognito:groups", "")
+    except Exception:
+        return True  # unreadable claims on a write: fail closed
+    if isinstance(grupos, (list, tuple, set)):
+        nombres = [str(g) for g in grupos]
+    else:
+        nombres = re.split(r"[\s,\[\]]+", str(grupos or ""))
+    return ROL_DEMO in {n.strip("\"'") for n in nombres}
+
+
+def _rechazo_demo(event: dict) -> dict | None:
+    """403 for any non-read request of a demo caller, detected by JWT group or by the `usuarios` row.
+    Server-side enforcement: hiding buttons in the web is not a control.
+    """
+    if str(event.get("httpMethod") or "").upper() in METODOS_LECTURA:
+        return None
+    if _es_demo_por_claims(event):
+        return _respuesta(403, {"error": MENSAJE_DEMO_SOLO_LECTURA})
+    usuario = _usuario_actual(event)
+    if usuario and usuario.get("rol") == ROL_DEMO:
+        return _respuesta(403, {"error": MENSAJE_DEMO_SOLO_LECTURA})
+    return None
+
+
+# ── Deactivated account or affiliation ──
+# Same code in api_mediciones, api_puntos and inference (no shared module): keep the three in sync.
 
 MENSAJE_CUENTA_DESACTIVADA = "Tu cuenta está desactivada. Pide ayuda a un administrador"
 MENSAJE_AFILIACION_DESACTIVADA = "Tu afiliación está desactivada. Pide ayuda a un administrador"
 
 
 def _rechazo_cuenta_inactiva(creador: dict | None) -> dict | None:
-    """403 si el usuario (`activo=false`) o su afiliación (`activa=false`)
-    fue desactivado; None si puede continuar. super_admin y quien no tiene
-    registro quedan fuera: lo segundo lo resuelve cada ruta con su propio
-    chequeo de rol. Sin esto un token todavía vigente seguiría operando hasta
-    que Cognito lo expire."""
+    """403 if the user (`activo=false`) or their affiliation (`activa=false`) was deactivated, else
+    None. super_admin and users without a record are skipped (each route checks the role itself).
+    Without this, a still-valid token would keep working until Cognito expires it.
+    """
     if not creador or creador.get("rol") == "super_admin":
         return None
     if creador.get("activo") is False:
@@ -184,13 +183,11 @@ def _rechazo_cuenta_inactiva(creador: dict | None) -> dict | None:
 
 
 def _agregar_url_imagen(items: list) -> list:
-    """Agrega URLs prefirmadas S3 (válidas 1 hora) a cada medición.
+    """Add presigned S3 URLs (valid 1 hour) to each measurement.
 
-    `url_thumbnail` apunta a la miniatura (~400px) para las tarjetas de la
-    galería. Las mediciones de antes de 2026-08-18 no tienen
-    `s3_key_thumbnail` (nunca se generó una) -- para esas, url_thumbnail cae
-    a la imagen original, así el frontend no necesita saber cuáles son
-    viejas: siempre puede usar url_thumbnail si existe.
+    `url_thumbnail` points to the ~400px thumbnail used by gallery cards. Measurements created before
+    2026-08-18 have no `s3_key_thumbnail`; for those it falls back to the original image, so the
+    frontend can always use url_thumbnail when present.
     """
     for item in items:
         if item.get("s3_key_imagen"):
@@ -221,8 +218,7 @@ def _agregar_url_imagen(items: list) -> list:
 
 
 def _consultar(kwargs: dict, limite: int) -> list:
-    """Corre `tabla.query` paginando hasta juntar `limite` ítems que pasan el
-    FilterExpression (o hasta agotar las páginas / MAX_PAGINAS)."""
+    """Run `tabla.query` page by page until `limite` items pass the FilterExpression (or pages / MAX_PAGINAS run out)."""
     items = []
     for _ in range(MAX_PAGINAS):
         resp = tabla.query(**kwargs)
@@ -235,7 +231,7 @@ def _consultar(kwargs: dict, limite: int) -> list:
 
 
 def _mediciones_de_punto(id_punto: str) -> list:
-    """Todas las mediciones de un punto (sin filtrar por empresa)."""
+    """All measurements of a point (no company filter)."""
     return _consultar(
         {"KeyConditionExpression": Key("id_punto").eq(id_punto) & Key("sk").begins_with(SK_MEDICION_PREFIJO)},
         sys.maxsize,
@@ -247,8 +243,7 @@ def _puede_gestionar(usuario: dict | None) -> bool:
 
 
 def _item_permitido(usuario: dict, item: dict) -> bool:
-    """super_admin ve todo; el resto solo mediciones de su propia empresa
-    (y un usuario sin empresa no ve ninguna)."""
+    """super_admin sees everything; others only their own company (a user without company sees none)."""
     if usuario.get("rol") == "super_admin":
         return True
     empresa = usuario.get("empresa_id")
@@ -260,14 +255,12 @@ def _sub(event: dict) -> str:
 
 
 def _es_del_usuario(item: dict, sub: str) -> bool:
-    """La medición la tomó `sub` (inference guarda el `sub` de Cognito en
-    `tomado_por_id` y `usuario_id`)."""
+    """The measurement was taken by `sub` (inference stores the Cognito `sub` in `tomado_por_id` and `usuario_id`)."""
     return bool(sub) and sub in (item.get("tomado_por_id"), item.get("usuario_id"))
 
 
 def _ajenas_para_tecnico(creador: dict, sub: str, items: list) -> list:
-    """Regla del técnico: solo mueve, elimina y renombra lo que él mismo tomó. Para los
-    demás roles devuelve []."""
+    """Technician rule: only moves, deletes and renames what they took themselves. Returns [] for other roles."""
     if creador.get("rol") != "tecnico":
         return []
     return [i for i in items if not _es_del_usuario(i, sub)]
@@ -281,9 +274,8 @@ def _rechazo_ajenas(n: int, accion: str) -> dict:
     return _respuesta(403, {"error": msg, "cantidad_ajenas": n})
 
 
-# Light attributes read when ?resumen=1. Reading the full item and dropping
-# CAMPOS_PESADOS afterwards still pays for deserializing every mask polygon
-# (Decimal by Decimal), which took ~8 s for 49 items on a 128 MB Lambda.
+# Light attributes read with ?resumen=1. Reading the full item and dropping CAMPOS_PESADOS
+# afterwards still pays to deserialize every mask polygon (~8 s for 49 items on a 128 MB Lambda).
 CAMPOS_LIVIANOS = (
     "id_punto", "sk", "id_medicion", "tipo_registro", "timestamp", "nombre", "notas",
     "lote_id", "lote_nombre",
@@ -297,8 +289,7 @@ CAMPOS_LIVIANOS = (
 
 
 def _proyeccion_liviana(kwargs: dict) -> dict:
-    """Adds a ProjectionExpression with only CAMPOS_LIVIANOS (keeps any
-    ExpressionAttributeNames already present, e.g. from a FilterExpression)."""
+    """Add a ProjectionExpression with only CAMPOS_LIVIANOS (keeps any ExpressionAttributeNames already present)."""
     nombres = {f"#c{i}": c for i, c in enumerate(CAMPOS_LIVIANOS)}
     return {
         **kwargs,
@@ -314,10 +305,10 @@ def _sin_campos_pesados(items: list) -> list:
     return items
 
 
-# ── Días locales (UTC-5) ─────────────────────────────────────────────────────
+# ── Local days (UTC-5) ──
 
 def _fecha_estricta(valor) -> date | None:
-    """YYYY-MM-DD válida o None."""
+    """Valid YYYY-MM-DD or None."""
     if not isinstance(valor, str) or not _FECHA_RE.fullmatch(valor):
         return None
     try:
@@ -327,20 +318,18 @@ def _fecha_estricta(valor) -> date | None:
 
 
 def _inicio_dia_utc(dia: date) -> str:
-    """Primer instante (UTC, ISO sin zona: ordena igual que los timestamps
-    guardados) del día local `dia`."""
+    """First instant (UTC, ISO without zone: sorts like the stored timestamps) of local day `dia`."""
     return datetime(dia.year, dia.month, dia.day, tzinfo=TZ_LOCAL).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
 
 
 def _fin_dia_utc(dia: date) -> str:
-    """Último instante del día local `dia` (cota superior inclusiva para BETWEEN)."""
+    """Last instant of local day `dia` (inclusive upper bound for BETWEEN)."""
     siguiente = datetime(dia.year, dia.month, dia.day, tzinfo=TZ_LOCAL) + timedelta(days=1)
     return (siguiente.astimezone(timezone.utc) - timedelta(microseconds=1)).strftime("%Y-%m-%dT%H:%M:%S.%f") + "+00:00"
 
 
 def _dia_local(timestamp) -> str | None:
-    """'YYYY-MM-DD' del día local (UTC-5) de un timestamp ISO; None si no se
-    puede interpretar. Sin zona horaria se asume UTC (así se guarda)."""
+    """'YYYY-MM-DD' of the local day (UTC-5) of an ISO timestamp; None if unparseable. Without a zone UTC is assumed (as stored)."""
     if not isinstance(timestamp, str):
         return None
     try:
@@ -353,7 +342,7 @@ def _dia_local(timestamp) -> str | None:
 
 
 def _limite(valor, defecto: int, maximo: int) -> int | None:
-    """Entero acotado a 1..maximo; `defecto` si falta; None si no es numérico."""
+    """Integer clamped to 1..maximo; `defecto` if missing; None if not numeric."""
     if valor is None or valor == "":
         return defecto
     try:
@@ -363,8 +352,7 @@ def _limite(valor, defecto: int, maximo: int) -> int | None:
 
 
 def _limite_pedido(qp: dict):
-    """Valor crudo del límite: se acepta `limit` y `limite` en todos los listados
-    (el primero que venga con valor; `limit` gana si vienen los dos)."""
+    """Raw limit value: `limit` and `limite` are both accepted (first one with a value; `limit` wins)."""
     for nombre in ("limit", "limite"):
         valor = qp.get(nombre)
         if valor is not None and valor != "":
@@ -377,7 +365,7 @@ ERROR_RANGO = {"error": "El rango de fechas no es válido. Elige fechas del cale
 
 
 def _numero(valor) -> float | None:
-    """float finito o None (los % se guardan como str en DynamoDB)."""
+    """Finite float or None (percentages are stored as str in DynamoDB)."""
     try:
         n = float(valor)
     except (TypeError, ValueError):
@@ -394,10 +382,10 @@ CAMPOS_RESUMEN = ("id_punto", "sk", "timestamp", "nivel_corrosion", "area_corroi
 
 
 def _resumen_diario(event: dict) -> dict:
-    """GET /mediciones/resumen-diario?anio=YYYY[&id_punto=...]: agregados por día
-    local para pintar la barra anual y las cajas de día. Solo lectura. Con
-    id_punto consulta la clave primaria (rango de sk); sin él, el GSI
-    tipo-timestamp-index. Misma regla de empresa que los demás listados."""
+    """GET /mediciones/resumen-diario?anio=YYYY[&id_punto=...]: per-local-day aggregates for the yearly
+    bar and day boxes. Read-only. With id_punto it queries the primary key (sk range); otherwise the
+    tipo-timestamp-index GSI. Same company rule as the other listings.
+    """
     qp = event.get("queryStringParameters") or {}
     try:
         anio = int(qp.get("anio", ""))
@@ -423,10 +411,10 @@ def _resumen_diario(event: dict) -> dict:
         kwargs["IndexName"] = "tipo-timestamp-index"
         kwargs["KeyConditionExpression"] = Key("tipo_registro").eq("medicion") & Key("timestamp").between(inicio, fin)
     if not es_super:
-        # Ver datos de otra empresa es exclusivo de super_admin.
+        # Viewing another company is super_admin only.
         kwargs["FilterExpression"] = Attr("empresa_id").eq(creador.get("empresa_id") if creador else None)
     elif (qp.get("empresa_id") or "").strip():
-        # super_admin ve todo, pero puede acotar a una zona (?empresa_id=EMP-...).
+        # super_admin sees all, and may narrow to one company (?empresa_id=EMP-...).
         kwargs["FilterExpression"] = Attr("empresa_id").eq(qp["empresa_id"].strip())
 
     items, truncado = [], False
@@ -472,8 +460,7 @@ def _resumen_diario(event: dict) -> dict:
     for dia in sorted(dias):
         d = dias[dia]
         lotes = d.pop("_lotes")
-        # Promedios del día (sobre las mediciones que tienen el dato): alimentan la
-        # tendencia del panel. nivel_ponderado = promedio de niveles redondeado al más cercano.
+        # Daily averages (over measurements that have the value): feed the panel trend. nivel_ponderado = mean level rounded to nearest.
         n_pct, n_niv = d.pop("_n_pct"), d.pop("_n_niv")
         suma_pct, suma_niv = d.pop("_sum_pct"), d.pop("_sum_niv")
         d["promedio_pct"] = suma_pct / n_pct if n_pct else None
@@ -490,12 +477,12 @@ def _resumen_diario(event: dict) -> dict:
     })
 
 
-# ── Indicadores globales (GET /indicadores) ──────────────────────────────────
+# ── Global indicators (GET /indicadores) ──
 
 VENTANA_DIAS = 30
 LISTA_SUBIERON_MAX = 10
-PAGINA_ESTADO = 100       # ítems por página al buscar los dos últimos días de un punto
-MAX_PAGINAS_ESTADO = 10   # tope de páginas por punto (acota el costo de un punto enorme)
+PAGINA_ESTADO = 100  # items per page when looking for the last two days of a point
+MAX_PAGINAS_ESTADO = 10  # page cap per point (bounds the cost of a huge point)
 
 
 def _ahora() -> datetime:
@@ -503,14 +490,14 @@ def _ahora() -> datetime:
 
 
 def _nivel_ponderado(suma_niveles: int, n: int) -> int | None:
-    """Media de niveles redondeada half-up (igual que resumen-diario)."""
+    """Mean of levels, rounded half-up (same as resumen-diario)."""
     return int(math.floor(suma_niveles / n + 0.5)) if n else None
 
 
 def _puntos_en_alcance(creador: dict, empresa_filtro: str | None) -> list:
-    """Puntos (bloques) activos del alcance del usuario: super_admin todos o los
-    de `empresa_filtro`; el resto, los de su empresa. Lee la tabla `bloques`
-    con proyección (mismo origen que GET /bloques)."""
+    """Active points (blocks) in the caller scope: super_admin all or `empresa_filtro`; others their company.
+    Reads `bloques` with a projection (same source as GET /bloques).
+    """
     nombres = {"#i": "id_bloque", "#n": "nombre", "#a": "activo", "#e": "empresa_id"}
     kwargs: dict = {"ProjectionExpression": "#i, #n, #a, #e", "ExpressionAttributeNames": nombres}
     if creador.get("rol") == "super_admin":
@@ -518,7 +505,7 @@ def _puntos_en_alcance(creador: dict, empresa_filtro: str | None) -> list:
     else:
         empresa = creador.get("empresa_id")
         if not empresa:
-            return []   # sin empresa: no ve ningún punto
+            return []  # no company: sees no point
     if empresa:
         operacion = tabla_bloques.query
         kwargs["IndexName"] = "empresa_id-index"
@@ -537,15 +524,14 @@ def _puntos_en_alcance(creador: dict, empresa_filtro: str | None) -> list:
 
 
 def _estado_actual(id_punto: str, truncado: list | None = None) -> dict | None:
-    """Estado del punto en su último día local medido y en el anterior.
+    """State of a point on its last measured local day and the previous one.
 
-    Una Query por punto (ScanIndexForward=False, proyección mínima) que pagina
-    solo hasta ver 3 días locales distintos (el tercero confirma que el segundo
-    está completo) o agotar la partición, con tope MAX_PAGINAS_ESTADO. Costo:
-    O(P) consultas secuenciales, cada una de pocas páginas; P < 200.
-    Devuelve None si el punto no tiene mediciones. Si se agota el tope de
-    páginas con la partición sin terminar, agrega el id a `truncado` (el
-    estado puede ser incompleto)."""
+    One Query per point (ScanIndexForward=False, minimal projection) paging only until 3 distinct
+    local days are seen (the third confirms the second is complete) or the partition ends, capped
+    by MAX_PAGINAS_ESTADO. Cost: O(P) sequential queries, P < 200. Returns None if the point has
+    no measurements. If the cap is hit with the partition unfinished, the id goes to `truncado`
+    (the state may be incomplete).
+    """
     nombres = {"#t": "timestamp", "#n": "nivel_corrosion", "#p": "area_corroida_pct"}
     kwargs = {
         "KeyConditionExpression": Key("id_punto").eq(id_punto) & Key("sk").begins_with(SK_MEDICION_PREFIJO),
@@ -554,7 +540,7 @@ def _estado_actual(id_punto: str, truncado: list | None = None) -> dict | None:
         "ProjectionExpression": "#t, #n, #p",
         "ExpressionAttributeNames": nombres,
     }
-    dias: dict = {}   # dia -> [suma_pct, n_pct, suma_niv, n_niv]; dict conserva el orden (recientes primero)
+    dias: dict = {}  # dia -> [sum_pct, n_pct, sum_niv, n_niv]; dict keeps order (most recent first)
     for _ in range(MAX_PAGINAS_ESTADO):
         resp = tabla.query(**kwargs)
         for it in resp.get("Items", []):
@@ -582,7 +568,7 @@ def _estado_actual(id_punto: str, truncado: list | None = None) -> dict | None:
             truncado.append(id_punto)
     if not dias:
         return None
-    # Los ítems llegan por sk (≈ timestamp) desc, pero se ordena por día por si el sk difiere.
+    # Items arrive by sk (~ timestamp) desc, but are sorted by day in case sk differs.
     ordenados = sorted(dias, reverse=True)
 
     def resumen(dia):
@@ -595,8 +581,7 @@ def _estado_actual(id_punto: str, truncado: list | None = None) -> dict | None:
 
 
 def _contar_mediciones(desde_ts: str, empresa: str | None, filtrar: bool, truncado: list | None = None) -> int:
-    """Cuenta mediciones desde `desde_ts`. Si se agota MAX_PAGINAS_RESUMEN con
-    más páginas por leer, deja un elemento en `truncado` (el conteo es parcial)."""
+    """Count measurements since `desde_ts`. If MAX_PAGINAS_RESUMEN runs out with pages left, `truncado` gets one element (the count is partial)."""
     kwargs = {
         "IndexName": "tipo-timestamp-index",
         "KeyConditionExpression": Key("tipo_registro").eq("medicion") & Key("timestamp").gte(desde_ts),
@@ -620,9 +605,7 @@ def _contar_mediciones(desde_ts: str, empresa: str | None, filtrar: bool, trunca
 
 
 def _indicadores(event: dict) -> dict:
-    """GET /indicadores[?empresa_id=]: estado actual de cada punto activo del
-    alcance (super_admin: todo o `empresa_id`; el resto: su empresa), calculado
-    en el servidor. Solo lectura."""
+    """GET /indicadores[?empresa_id=]: current state of each active point in scope (super_admin: all or `empresa_id`; others: their company), computed server-side. Read-only."""
     creador = _usuario_actual(event)
     if not creador:
         return _respuesta(403, {"error": "No tienes permiso para ver los indicadores. Pide ayuda a un administrador"})
@@ -632,7 +615,7 @@ def _indicadores(event: dict) -> dict:
 
     ahora = _ahora()
     hoy = ahora.astimezone(TZ_LOCAL).date()
-    inicio = hoy - timedelta(days=VENTANA_DIAS - 1)   # ventana: hoy y los 29 días locales anteriores
+    inicio = hoy - timedelta(days=VENTANA_DIAS - 1)  # window: today and the previous 29 local days
     inicio_iso = inicio.isoformat()
 
     puntos = sorted(_puntos_en_alcance(creador, empresa_filtro), key=lambda b: (str(b.get("nombre") or ""), b["id_bloque"]))
@@ -652,7 +635,7 @@ def _indicadores(event: dict) -> dict:
         if est["nivel"] is not None:
             por_nivel[est["nivel"]] += 1
         else:
-            sin_mediciones += 1   # medido, pero sin nivel válido: no cuenta en ningún nivel
+            sin_mediciones += 1  # measured but no valid level: counts in no level
         if dentro:
             con_30d += 1
         if est["promedio_pct"] is not None:
@@ -668,7 +651,7 @@ def _indicadores(event: dict) -> dict:
 
     mas_atrasado = None
     if atrasados:
-        # Sin mediciones primero; luego la medición más antigua.
+        # Without measurements first; then the oldest measurement.
         _, fecha, nombre, idp = min(atrasados, key=lambda a: (a[0], a[1] or "", a[2]))
         dias = (hoy - date.fromisoformat(fecha)).days if fecha else None
         mas_atrasado = {"id_punto": idp, "nombre": nombre, "dias": dias, "fecha": fecha}
@@ -700,9 +683,7 @@ ADVERTENCIA_S3 = "La medición se eliminó, pero una de sus imágenes no se pudo
 
 
 def _borrar_objeto_s3(key: str, contexto: str) -> bool:
-    """Borra un objeto de S3 con un reintento. Si sigue fallando deja una línea
-    ERROR greppable (`ORPHAN_S3 key=...`) en CloudWatch y devuelve False; nunca
-    lanza: el ítem de DynamoDB ya manda y un objeto huérfano no rompe nada."""
+    """Delete an S3 object with one retry. If it still fails, log a greppable ERROR line (`ORPHAN_S3 key=...`) and return False; never raises: the DynamoDB item already governs and an orphan object breaks nothing."""
     error = None
     for _ in range(2):
         try:
@@ -715,10 +696,10 @@ def _borrar_objeto_s3(key: str, contexto: str) -> bool:
 
 
 def _borrar_idem(item: dict, contexto: str) -> None:
-    """Borra la fila de idempotencia (`IDEM#<idem_key>`) de la medición, con un
-    reintento. Las mediciones anteriores a `idem_key` no la traen: su fila la
-    limpia infra/scripts/limpiar_huerfanos.py. Si falla deja `ORPHAN_IDEM`
-    en CloudWatch y no lanza (la medición ya no existe)."""
+    """Delete the idempotency row (`IDEM#<idem_key>`) of the measurement, with one retry. Older
+    measurements have no `idem_key`; infra/scripts/limpiar_huerfanos.py cleans their row. On failure
+    log `ORPHAN_IDEM` and do not raise (the measurement is already gone).
+    """
     clave = item.get("idem_key")
     if not clave:
         return
@@ -733,9 +714,9 @@ def _borrar_idem(item: dict, contexto: str) -> None:
 
 
 def _borrar_medicion(item: dict) -> list:
-    """Borra el ítem de DynamoDB y sus objetos en S3. Devuelve las claves S3
-    que no se pudieron borrar (tras un reintento): el ítem ya no existe, así
-    que no se falla, pero quedan registradas como ORPHAN_S3."""
+    """Delete the DynamoDB item and its S3 objects. Returns the S3 keys that could not be deleted
+    (after one retry): the item is gone so it does not fail, but they are logged as ORPHAN_S3.
+    """
     tabla.delete_item(Key={"id_punto": item["id_punto"], "sk": item["sk"]})
     _borrar_idem(item, "borrar_medicion")
     huerfanas = []
@@ -769,11 +750,10 @@ def _eliminar_medicion(event: dict, id_punto: str) -> dict:
     return _respuesta(200, cuerpo)
 
 
-# ── Acciones en lote ─────────────────────────────────────────────────────────
+# ── Batch actions ──
 
 def _leer_lote(event: dict) -> tuple[list, dict]:
-    """Valida el body de un POST /mediciones/lote/*. Devuelve (items sin
-    duplicados, body). Lanza ValueError con el mensaje para el 400."""
+    """Validate the body of POST /mediciones/lote/*. Returns (items without duplicates, body). Raises ValueError with the 400 message."""
     try:
         body = json.loads(event.get("body") or "{}")
     except (TypeError, ValueError):
@@ -797,8 +777,7 @@ def _leer_lote(event: dict) -> tuple[list, dict]:
 
 
 def _resolver_lote(creador: dict, pedidos: list) -> tuple[list, list]:
-    """Busca cada medición pedida (una consulta por punto) y aplica la
-    autorización por empresa. Devuelve (ítems encontrados, errores)."""
+    """Look up each requested measurement (one query per point) and apply the company authorization. Returns (found items, errors)."""
     por_punto: dict = {}
     encontrados, errores = [], []
     for p in pedidos:
@@ -808,7 +787,7 @@ def _resolver_lote(creador: dict, pedidos: list) -> tuple[list, list]:
         if item and _item_permitido(creador, item):
             encontrados.append(item)
         else:
-            # Mismo mensaje para "no existe" y "es de otra empresa": no revela nada.
+            # Same message for "does not exist" and "belongs to another company": reveals nothing.
             errores.append({"id_medicion": p["id_medicion"], "motivo": "No se encontró la medición. Actualiza la lista e inténtalo de nuevo"})
     return encontrados, errores
 
@@ -843,9 +822,7 @@ def _lote_eliminar(event: dict) -> dict:
 
 
 def _copiar_resultado(origen: str, destino: str, id_punto: str, claves_nuevas: dict) -> None:
-    """Copia el JSON de resultado actualizando su id_punto y sus claves S3 (es
-    una foto del análisis, pero así no queda apuntando al punto viejo). Si no
-    se puede interpretar como JSON se copia tal cual."""
+    """Copy the result JSON updating its id_punto and S3 keys, so it does not point to the old point. If it is not valid JSON it is copied as is."""
     cuerpo = s3.get_object(Bucket=BUCKET_NAME, Key=origen)["Body"].read()
     try:
         datos = json.loads(cuerpo)
@@ -861,13 +838,12 @@ def _copiar_resultado(origen: str, destino: str, id_punto: str, claves_nuevas: d
 
 
 def _mover_medicion(item: dict, bloque: dict) -> None:
-    """Mueve una medición al bloque destino.
+    """Move a measurement to the destination block.
 
-    `id_punto` es la partition key, así que mover = escribir el ítem bajo el
-    destino y borrar el viejo, en una sola TransactWriteItems (Put con
-    attribute_not_exists + Delete con attribute_exists). S3: se copian los
-    objetos al prefijo del destino ANTES de la transacción y los viejos se
-    borran solo DESPUÉS de que confirma; si algo falla se quitan las copias.
+    `id_punto` is the partition key, so moving = writing the item under the destination and deleting
+    the old one in a single TransactWriteItems (Put with attribute_not_exists + Delete with
+    attribute_exists). S3: objects are copied to the destination prefix BEFORE the transaction and
+    the old ones deleted only AFTER it commits; on failure the copies are removed.
     """
     destino = bloque["id_bloque"]
     prefijo = f"empresas/{bloque.get('empresa_id') or 'sin-empresa'}/{destino}"
@@ -910,7 +886,7 @@ def _mover_medicion(item: dict, bloque: dict) -> None:
             _borrar_objeto_s3(key, "mover_rollback_copia")
         raise
 
-    # La fila de idempotencia apuntaba a la medición en su bloque viejo.
+    # The idempotency row pointed to the measurement in its old block.
     _borrar_idem(item, "mover_medicion")
     for key in viejas.values():
         _borrar_objeto_s3(key, "mover_borrar_original")
@@ -945,7 +921,7 @@ def _lote_mover(event: dict) -> dict:
     ok = []
     for item in encontrados:
         if item["id_punto"] == destino:
-            ok.append(item["id_medicion"])   # ya está ahí: nada que hacer
+            ok.append(item["id_medicion"])  # already there: nothing to do
             continue
         try:
             _mover_medicion(item, bloque)
@@ -957,16 +933,16 @@ def _lote_mover(event: dict) -> dict:
 
 
 def _nombre_foto(valor) -> str:
-    """Sin caracteres de control, espacios colapsados, recortado y truncado a 80."""
+    """No control characters, spaces collapsed, trimmed and truncated to 80."""
     limpio = " ".join(_CONTROL_RE.sub(" ", valor).split())
     return limpio[:NOMBRE_MAX].rstrip()
 
 
 def _lote_renombrar(event: dict) -> dict:
-    """POST /mediciones/lote/renombrar: cambia `lote_nombre` en cada medición
-    pedida (el lote no es una entidad: el nombre vive en cada ítem). Misma
-    entrada y resolución que eliminar/mover; el técnico solo si TODAS las
-    mediciones son suyas. El nombre no puede quedar vacío."""
+    """POST /mediciones/lote/renombrar: set `lote_nombre` on each requested measurement (a batch is not
+    an entity: the name lives on each item). Same input and resolution as delete/move; a technician
+    only if ALL measurements are theirs. The name cannot be empty.
+    """
     creador = _usuario_actual(event)
     if not _puede_gestionar(creador):
         return _respuesta(403, {"error": "No tienes permiso para renombrar lotes. Pide ayuda a un administrador"})
@@ -975,7 +951,7 @@ def _lote_renombrar(event: dict) -> dict:
         valor = body.get("nombre")
         if not isinstance(valor, str):
             raise ValueError("Escribe el nombre nuevo del lote e inténtalo de nuevo")
-        nombre = _nombre_foto(valor)   # mismas reglas que `lote_nombre` al subir: sin control, espacios colapsados, 80
+        nombre = _nombre_foto(valor)  # same rules as `lote_nombre` at upload: no control characters, spaces collapsed, 80
         if not nombre:
             raise ValueError("El nombre del lote no puede quedar vacío")
     except ValueError as e:
@@ -1003,11 +979,10 @@ def _lote_renombrar(event: dict) -> dict:
 
 
 def _renombrar_medicion(event: dict, id_punto: str) -> dict:
-    """Misma identificación y autorización por empresa que `_eliminar_medicion`:
-    admin y super_admin renombran cualquier foto de su alcance; el técnico solo
-    las que tomó él (regla de eliminar y mover); el cliente no renombra. La
-    fuente de verdad del nombre es DynamoDB; el JSON de resultado en S3 es una
-    foto del análisis y no se reescribe (la web lee `nombre` del ítem)."""
+    """Same identification and company authorization as `_eliminar_medicion`: admin and super_admin
+    rename any photo in scope; a technician only their own; cliente cannot. DynamoDB is the source
+    of truth for the name; the result JSON in S3 is an analysis snapshot and is not rewritten.
+    """
     creador = _usuario_actual(event)
     if not _puede_gestionar(creador):
         return _respuesta(403, {"error": "No tienes permiso para renombrar mediciones. Pide ayuda a un administrador"})
@@ -1031,7 +1006,7 @@ def _renombrar_medicion(event: dict, id_punto: str) -> dict:
     if _ajenas_para_tecnico(creador, _sub(event), [item]):
         return _rechazo_ajenas(1, "renombrar")
 
-    # "name" es palabra reservada de DynamoDB: va por alias.
+    # "name" is a DynamoDB reserved word: use an alias.
     if nombre:
         expr, valores = "SET #n = :n", {":n": nombre}
     else:
@@ -1056,11 +1031,14 @@ def lambda_handler(event: dict, context) -> dict:
     id_punto = path_params.get("id_punto")
 
     try:
+        rechazo = _rechazo_demo(event)
+        if rechazo:
+            return rechazo
         rechazo = _rechazo_cuenta_inactiva(_usuario_actual(event))
         if rechazo:
             return rechazo
 
-        # ── POST /mediciones/lote/eliminar | mover | renombrar ───────────────
+        # ── POST /mediciones/lote/eliminar | mover | renombrar ──
         if http_method == "POST" and resource == "/mediciones/lote/eliminar":
             return _lote_eliminar(event)
         if http_method == "POST" and resource == "/mediciones/lote/mover":
@@ -1068,28 +1046,28 @@ def lambda_handler(event: dict, context) -> dict:
         if http_method == "POST" and resource == "/mediciones/lote/renombrar":
             return _lote_renombrar(event)
 
-        # ── DELETE /mediciones/{id_punto} ────────────────────────────────────
+        # ── DELETE /mediciones/{id_punto} ──
         if http_method == "DELETE" and id_punto:
             return _eliminar_medicion(event, id_punto)
 
-        # ── PATCH /mediciones/{id_punto} ─────────────────────────────────────
+        # ── PATCH /mediciones/{id_punto} ──
         if http_method == "PATCH" and id_punto:
             return _renombrar_medicion(event, id_punto)
 
-        # ── GET /indicadores ─────────────────────────────────────────────────
+        # ── GET /indicadores ──
         if http_method == "GET" and resource == "/indicadores":
             return _indicadores(event)
 
-        # ── GET /mediciones/resumen-diario ───────────────────────────────────
+        # ── GET /mediciones/resumen-diario ──
         if resource == "/mediciones/resumen-diario":
             return _resumen_diario(event)
 
-        # ── GET /mediciones/recientes ────────────────────────────────────────
+        # ── GET /mediciones/recientes ──
         if resource == "/mediciones/recientes":
             qp = event.get("queryStringParameters") or {}
             desde, hasta = qp.get("desde"), qp.get("hasta")
             con_rango = bool(desde or hasta)
-            # Con rango el límite por defecto es el máximo (se avisa con `truncado`).
+            # With a range the default limit is the maximum (`truncado` flags overflow).
             limite = _limite(_limite_pedido(qp), LIMITE_RECIENTES_MAX if con_rango else 20, LIMITE_RECIENTES_MAX)
             if limite is None:
                 return _respuesta(400, ERROR_LIMITE)
@@ -1099,8 +1077,7 @@ def lambda_handler(event: dict, context) -> dict:
                 dia_hasta = _fecha_estricta(hasta) if hasta else None
                 if (desde and not dia_desde) or (hasta and not dia_hasta) or (dia_desde and dia_hasta and dia_desde > dia_hasta):
                     return _respuesta(400, ERROR_RANGO)
-                # DynamoDB rejects empty strings as key values, so an open end
-                # uses a one-sided condition instead of BETWEEN with "".
+                # DynamoDB rejects empty strings as key values, so an open end uses a one-sided condition instead of BETWEEN with "".
                 if dia_desde and dia_hasta:
                     rango_ts = Key("timestamp").between(_inicio_dia_utc(dia_desde), _fin_dia_utc(dia_hasta))
                 elif dia_desde:
@@ -1110,21 +1087,20 @@ def lambda_handler(event: dict, context) -> dict:
                 condicion = condicion & rango_ts
             creador = _usuario_actual(event)
 
-            # GSI tipo-timestamp-index: PK="medicion" constante, SK=timestamp DESC
+            # tipo-timestamp-index GSI: constant PK="medicion", SK=timestamp DESC
             kwargs = dict(
                 IndexName="tipo-timestamp-index",
                 KeyConditionExpression=condicion,
-                ScanIndexForward=False,   # más reciente primero
+                ScanIndexForward=False,  # most recent first
                 Limit=limite + 1 if con_rango else limite,
             )
             if not creador or creador.get("rol") != "super_admin":
-                # Ver datos de otra empresa es exclusivo de super_admin.
+                # Viewing another company is super_admin only.
                 empresa_id = creador.get("empresa_id") if creador else None
                 kwargs["FilterExpression"] = Attr("empresa_id").eq(empresa_id)
             if qp.get("resumen") == "1":
                 kwargs = _proyeccion_liviana(kwargs)
-            # Limit cuenta ítems antes del filtro: se pagina hasta juntar `limite`
-            # (con rango, uno más para saber si hay más que el límite).
+            # Limit counts items before the filter: page until `limite` is reached (with a range, one more to detect overflow).
             items = _consultar(kwargs, limite + 1 if con_rango else limite)
             truncado = con_rango and len(items) > limite
             items = items[:limite]
@@ -1139,27 +1115,25 @@ def lambda_handler(event: dict, context) -> dict:
                 cuerpo["truncado"] = truncado
             return _respuesta(200, cuerpo)
 
-        # ── GET /mediciones/{id_punto} ───────────────────────────────────────
+        # ── GET /mediciones/{id_punto} ──
         elif id_punto:
             qp = event.get("queryStringParameters") or {}
             desde, hasta = qp.get("desde"), qp.get("hasta")
             con_rango = bool(desde or hasta)
-            # Con rango el límite por defecto es el máximo y se avisa si hay más.
+            # With a range the default limit is the maximum and overflow is flagged.
             limite = _limite(_limite_pedido(qp), LIMITE_PUNTO_MAX if con_rango else 50, LIMITE_PUNTO_MAX)
             if limite is None:
                 return _respuesta(400, ERROR_LIMITE)
             creador = _usuario_actual(event)
-            # Defensa en profundidad: además del filtro por empresa de cada
-            # ítem, un punto de otra empresa se trata como inexistente.
+            # Defense in depth: besides the per-item company filter, a point of another company is treated as missing.
             if not creador or creador.get("rol") != "super_admin":
                 bloque = tabla_bloques.get_item(Key={"id_bloque": id_punto}).get("Item")
                 if bloque and bloque.get("empresa_id") != (creador or {}).get("empresa_id"):
                     return _respuesta(404, {"error": "No se encontró el punto. Actualiza la lista e inténtalo de nuevo"})
-            # ?id_medicion=X: la página de detalle pide UNA medición (con todos
-            # sus campos) aunque sea antigua. Se filtra en DynamoDB y se pagina
-            # hasta hallarla; el Limit de cada página sigue siendo el máximo.
+            # ?id_medicion=X: the detail page requests ONE measurement (all fields) even if old. Filtered in
+            # DynamoDB and paged until found; each page Limit stays at the maximum.
             id_medicion = qp.get("id_medicion")
-            # ?desde / ?hasta (día local, UTC-5): una clave de rango sobre sk.
+            # ?desde / ?hasta (local day, UTC-5): a range key condition on sk.
             if con_rango:
                 dia_desde = _fecha_estricta(desde) if desde else None
                 dia_hasta = _fecha_estricta(hasta) if hasta else None
@@ -1177,7 +1151,7 @@ def lambda_handler(event: dict, context) -> dict:
                 condicion_sk = Key("sk").between(inferior, superior)
             kwargs = dict(
                 KeyConditionExpression=Key("id_punto").eq(id_punto) & condicion_sk,
-                ScanIndexForward=False,   # más reciente primero
+                ScanIndexForward=False,  # most recent first
                 Limit=limite_paginas,
             )
             filtro = None
@@ -1191,7 +1165,7 @@ def lambda_handler(event: dict, context) -> dict:
                 kwargs["FilterExpression"] = filtro
             if qp.get("resumen") == "1":
                 kwargs = _proyeccion_liviana(kwargs)
-            # Con rango se pide uno de más para saber si hay más que el límite.
+            # With a range one extra item is requested to detect overflow.
             items = _consultar(kwargs, limite + 1 if con_rango and not id_medicion else limite)
             truncado = con_rango and len(items) > limite
             items = items[:limite]

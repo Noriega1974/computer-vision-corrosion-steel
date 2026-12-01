@@ -1,5 +1,5 @@
-// Utilidades puras para manejo de fechas en hora local, validación ISO,
-// rangos inclusivos y construcción de la grilla del calendario (lunes a domingo).
+// Pure helpers for local-time dates, ISO validation, inclusive ranges and the
+// calendar grid (Monday to Sunday).
 
 export const DIAS_SEMANA_CORTOS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
 
@@ -19,7 +19,7 @@ function pad2(n) {
   return String(n).padStart(2, '0');
 }
 
-// Devuelve 'YYYY-MM-DD' usando la fecha local del dispositivo (no UTC).
+// 'YYYY-MM-DD' in the device's local date (not UTC).
 export function hoyLocalISO(ahora = new Date()) {
   const y = ahora.getFullYear();
   const m = ahora.getMonth() + 1;
@@ -27,26 +27,25 @@ export function hoyLocalISO(ahora = new Date()) {
   return `${y}-${pad2(m)}-${pad2(d)}`;
 }
 
-// El día de negocio es siempre el de Colombia (UTC-5 fijo, sin horario de
-// verano), igual que el servidor (`_dia_local` en api_mediciones). Agrupar o
-// elegir días con la zona del dispositivo desalinea la pantalla del backend.
+// The business day is always Colombia's (fixed UTC-5, no DST), same as the
+// server (`_dia_local` in api_mediciones); using the device zone would
+// misalign the UI with the backend.
 const OFFSET_COLOMBIA_MS = 5 * 3600 * 1000;
 
-// 'YYYY-MM-DD' del día colombiano de un instante (ISO, Date o ms). '' si es inválido.
+// 'YYYY-MM-DD' of the Colombian day of an instant (ISO, Date or ms). '' if invalid.
 export function diaColombiaISO(ts) {
   const ms = ts instanceof Date ? ts.getTime() : new Date(ts).getTime();
   if (!Number.isFinite(ms)) return '';
   return new Date(ms - OFFSET_COLOMBIA_MS).toISOString().slice(0, 10);
 }
 
-// "Hoy" para selectores y comparaciones con el servidor: día colombiano.
+// "Today" for pickers and server comparisons: the Colombian day.
 export function hoyColombiaISO(ahora = new Date()) {
   return diaColombiaISO(ahora);
 }
 
-// ¿El día colombiano de `ts` cae en [desde, hasta]? (extremos 'YYYY-MM-DD'
-// opcionales, inclusivos). Sin extremos todo cuenta; con ellos, un instante
-// inválido no cuenta.
+// Whether the Colombian day of `ts` falls in [desde, hasta] (optional inclusive
+// 'YYYY-MM-DD' bounds). With no bounds everything counts; an invalid instant never does.
 export function enRangoDiasColombia(ts, desde = '', hasta = '') {
   if (!desde && !hasta) return true;
   const dia = diaColombiaISO(ts);
@@ -56,13 +55,12 @@ export function enRangoDiasColombia(ts, desde = '', hasta = '') {
   return true;
 }
 
-// Año calendario actual de Colombia.
+// Current calendar year in Colombia.
 export function anioColombia(ahora = new Date()) {
   return Number(diaColombiaISO(ahora).slice(0, 4));
 }
 
-// Valida que str sea un string con formato estricto YYYY-MM-DD y represente una
-// fecha real del calendario (rechaza por ejemplo '2026-02-30').
+// True for a strict YYYY-MM-DD string that is a real calendar date (rejects '2026-02-30').
 export function esFechaISOValida(str) {
   if (typeof str !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
   const [y, m, d] = str.split('-').map(Number);
@@ -75,27 +73,27 @@ export function esFechaISOValida(str) {
   );
 }
 
-// Devuelve true si str es una fecha ISO válida posterior al día actual de Colombia.
+// True when str is a valid ISO date later than today in Colombia.
 export function esFechaFutura(str, ahora = new Date()) {
   if (!esFechaISOValida(str)) return false;
   return str > hoyColombiaISO(ahora);
 }
 
-// Inicio del día en hora local (00:00:00.000) para comparaciones de filtro.
+// Start of the local day (00:00:00.000), for filter comparisons.
 export function inicioDiaLocal(str) {
   if (!esFechaISOValida(str)) return null;
   const [y, m, d] = str.split('-').map(Number);
   return new Date(y, m - 1, d, 0, 0, 0, 0);
 }
 
-// Fin del día en hora local (23:59:59.999) para comparaciones de filtro.
+// End of the local day (23:59:59.999), for filter comparisons.
 export function finDiaLocal(str) {
   if (!esFechaISOValida(str)) return null;
   const [y, m, d] = str.split('-').map(Number);
   return new Date(y, m - 1, d, 23, 59, 59, 999);
 }
 
-// Suma o resta días a una fecha 'YYYY-MM-DD' y devuelve 'YYYY-MM-DD'.
+// Adds or subtracts days from a 'YYYY-MM-DD' date.
 export function desplazarDiasISO(str, deltaDias) {
   if (!esFechaISOValida(str)) return '';
   const [y, m, d] = str.split('-').map(Number);
@@ -103,15 +101,15 @@ export function desplazarDiasISO(str, deltaDias) {
   return hoyLocalISO(dt);
 }
 
-// Primer día del mes de una fecha 'YYYY-MM-DD'.
+// First day of the month of a 'YYYY-MM-DD' date.
 export function inicioMesISO(str) {
   if (!esFechaISOValida(str)) return '';
   const [y, m] = str.split('-').map(Number);
   return `${y}-${pad2(m)}-01`;
 }
 
-// Convierte 'YYYY-MM-DD' en etiqueta contextual en español, ej. "Vie 13 nov"
-// (agrega el año si difiere del año de referencia).
+// Contextual Spanish label for 'YYYY-MM-DD', e.g. "Vie 13 nov" (adds the year
+// when it differs from the reference year).
 export function formatearFechaAmigable(str, { ahora = new Date(), incluirDiaSemana = true } = {}) {
   if (!esFechaISOValida(str)) return '';
   const [y, m, d] = str.split('-').map(Number);
@@ -123,7 +121,7 @@ export function formatearFechaAmigable(str, { ahora = new Date(), incluirDiaSema
   return y !== anioActual ? `${base} ${y}` : base;
 }
 
-// Fecha local ISO de la medición más reciente (donde abre el calendario sin valor elegido).
+// Local ISO date of the latest measurement (where the calendar opens with no value chosen).
 export function fechaUltimaMedicionISO(mediciones) {
   let max = 0;
   for (const m of mediciones ?? []) {
@@ -133,7 +131,7 @@ export function fechaUltimaMedicionISO(mediciones) {
   return max ? diaColombiaISO(max) : '';
 }
 
-// Cuenta la cantidad de días inclusivos entre dos fechas 'YYYY-MM-DD'.
+// Number of inclusive days between two 'YYYY-MM-DD' dates.
 export function contarDiasRango(desde, hasta) {
   if (!esFechaISOValida(desde) && !esFechaISOValida(hasta)) return 0;
   if (esFechaISOValida(desde) && !esFechaISOValida(hasta)) return 1;
@@ -146,7 +144,7 @@ export function contarDiasRango(desde, hasta) {
   return Math.round((utc2 - utc1) / 86400000) + 1;
 }
 
-// Genera título y subtítulo legibles para el encabezado del selector de fechas.
+// Title and subtitle for the date picker header.
 export function resumenRangoContextual(
   desde,
   hasta,
@@ -184,7 +182,7 @@ export function resumenRangoContextual(
     const amigable = formatearFechaAmigable(desde, { ahora });
     const esHoy = desde === hoy;
     if (!esFechaISOValida(hasta)) {
-      // Rango abierto: "desde X" sin fecha final.
+      // Open range: "from X" with no end date.
       return {
         titulo: `Desde ${esHoy ? `hoy · ${amigable}` : amigable}`,
         subtitulo: `Elige el día final o aplica${sufijoInspecciones}`,
@@ -213,7 +211,7 @@ export function resumenRangoContextual(
   };
 }
 
-// Construye una grilla de 6 semanas (42 celdas) comenzando en lunes para (anio, mes 0-11).
+// 6-week grid (42 cells) starting on Monday for (anio, mes 0-11).
 export function construirGrillaMes(
   anio,
   mes,
@@ -228,10 +226,10 @@ export function construirGrillaMes(
   } = {},
 ) {
   const primerDia = new Date(anio, mes, 1);
-  // getDay(): 0=Dom, 1=Lun, ..., 6=Sáb -> convertir a índice lunes=0..domingo=6
+  // getDay(): 0=Sun..6=Sat -> Monday-based index 0..6
   const offsetLunes = (primerDia.getDay() + 6) % 7;
 
-  // En modo rango, si ya hay `desde` y aún no hay `hasta`, `hoverFecha` previsualiza el rango.
+  // In range mode, with `desde` set and no `hasta`, `hoverFecha` previews the range.
   let inicioRango = modo === 'single' ? fechaUnica : desde;
   let finRango = modo === 'single' ? fechaUnica : hasta;
 
@@ -294,12 +292,10 @@ export function construirGrillaMes(
   return celdas;
 }
 
-// ---------------------------------------------------------------------------
-// Helpers puros del selector de fechas (navegación por teclado y rangos).
-// ---------------------------------------------------------------------------
+// Pure date-picker helpers (keyboard navigation and ranges).
 
-// Suma meses a 'YYYY-MM-DD' ajustando el día al último del mes destino
-// (31 ene + 1 mes = 28/29 feb). Devuelve '' si la fecha no es válida.
+// Adds months to 'YYYY-MM-DD', clamping to the last day of the target month
+// (31 Jan + 1 month = 28/29 Feb). Returns '' for an invalid date.
 export function sumarMesesISO(str, deltaMeses) {
   if (!esFechaISOValida(str)) return '';
   const [y, m, d] = str.split('-').map(Number);
@@ -308,9 +304,8 @@ export function sumarMesesISO(str, deltaMeses) {
   return hoyLocalISO(dt);
 }
 
-// Calcula el día que recibe el foco al pulsar `tecla` sobre `iso` en la grilla
-// (semanas lunes-domingo). Devuelve null si la tecla no navega. Nunca pasa de
-// `maxISO`: los días futuros no son alcanzables.
+// Day that receives focus when `tecla` is pressed on `iso` (Monday-Sunday weeks).
+// Null if the key does not navigate. Never goes past `maxISO`: future days are unreachable.
 export function moverFocoGrilla(iso, tecla, { maxISO = '' } = {}) {
   if (!esFechaISOValida(iso)) return null;
   const [y, m, d] = iso.split('-').map(Number);
@@ -331,16 +326,16 @@ export function moverFocoGrilla(iso, tecla, { maxISO = '' } = {}) {
   return destino;
 }
 
-// Resultado de hacer clic en `iso` en modo rango. El primer clic fija el inicio,
-// el segundo el fin (reordenando si es anterior) y un tercero reinicia.
+// Result of clicking `iso` in range mode: first click sets the start, second the
+// end (swapping if earlier), third restarts.
 export function aplicarClickRango({ desde = '', hasta = '' }, iso) {
   if (!desde || hasta) return { desde: iso, hasta: '' };
   if (iso < desde) return { desde: iso, hasta: desde };
   return { desde, hasta: iso };
 }
 
-// Valores que se confirman al pulsar "Aplicar". En rango se conservan los
-// rangos abiertos: solo inicio = "desde X en adelante", solo fin = "hasta X".
+// Values confirmed on "Aplicar". Open ranges are kept: start only = "from X",
+// end only = "until X".
 export function rangoAConfirmar({ modo, unica = '', desde = '', hasta = '' }) {
   if (modo === 'single') {
     return esFechaISOValida(unica) ? { desde: unica, hasta: unica } : { desde: '', hasta: '' };
@@ -351,7 +346,7 @@ export function rangoAConfirmar({ modo, unica = '', desde = '', hasta = '' }) {
   };
 }
 
-// Texto del botón disparador según el filtro confirmado.
+// Trigger button text for the confirmed filter.
 export function etiquetaFiltroFechas(desde, hasta, { ahora = new Date(), vacio = 'Filtrar por fecha' } = {}) {
   const hoy = hoyColombiaISO(ahora);
   const hayDesde = esFechaISOValida(desde);
@@ -366,8 +361,8 @@ export function etiquetaFiltroFechas(desde, hasta, { ahora = new Date(), vacio =
   return desde === hoy ? `Hoy · ${txt}` : txt;
 }
 
-// ¿Existe un mes posterior al que se está viendo que contenga días elegibles?
-// `vista` = { anio, mes } con mes 0-11; `tope` = último día elegible (ISO).
+// Whether a month after the one being viewed has eligible days.
+// `vista` = { anio, mes } (mes 0-11); `tope` = last eligible day (ISO).
 export function hayMesSiguiente(vista, tope) {
   if (!esFechaISOValida(tope)) return true;
   const [topeAnio, topeMes] = tope.split('-').map(Number);

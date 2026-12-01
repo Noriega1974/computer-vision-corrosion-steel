@@ -31,8 +31,8 @@ const labelStyle = {
   color: 'var(--text-faint)', marginBottom: 5,
 };
 
-// Coordenadas iniciales de referencia: si la empresa ya trae coordenadas se
-// usan directo; si solo trae polígonos en `zonas`, se calcula su centroide.
+// Initial reference coordinates: used directly if the company has them; with only
+// polygons in `zonas`, their centroid is computed.
 function coordenadasInicialesZona(initial) {
   if (initial.coordenadas?.lat != null && initial.coordenadas?.lng != null) {
     return { lat: initial.coordenadas.lat, lng: initial.coordenadas.lng };
@@ -44,27 +44,23 @@ function coordenadasInicialesZona(initial) {
   return { lat, lng };
 }
 
-// ─── Formulario de zona (=empresa/afiliación) ────────────────────────────────
-// `initial`/`isEdit`: mismo patrón que el resto de la app, reusa el mismo
-// formulario en creación (POST /empresas) y edición (PUT /empresas/{id}).
+// ─── Zone form (= company/affiliation) ───
+// `initial`/`isEdit`: same form for create (POST /empresas) and edit (PUT /empresas/{id}).
 function ZonaForm({ initial = {}, isEdit, onSubmit, saving, error }) {
   const [nombre, setNombre] = useState(initial.nombre ?? '');
   const [departamento, setDepartamento] = useState(initial.departamento ?? '');
   const [ciudad, setCiudad] = useState(initial.ciudad ?? '');
   const municipiosDisponibles = MUNICIPIOS_POR_DEPARTAMENTO[departamento] ?? [];
 
-  // Tipo de material: es propiedad del SITIO completo (todos los puntos de
-  // una zona suelen compartir el mismo material) -- por eso se pregunta acá
-  // y no en cada Punto. Casi todo lo que se trabaja es galvanizado, así que
-  // arranca preseleccionado; "Otro" revela texto libre.
+  // Material type belongs to the whole site (points in a zone usually share it), so
+  // it is asked here, not per point. Galvanized is preselected; "Otro" reveals free text.
   const materialInicialEsOtro = initial.tipo_material && initial.tipo_material !== 'Galvanizado';
   const [showOptional, setShowOptional] = useState(() => Boolean(materialInicialEsOtro));
   const [tipoMaterial, setTipoMaterial] = useState(materialInicialEsOtro ? 'otro' : 'Galvanizado');
   const [tipoMaterialOtro, setTipoMaterialOtro] = useState(materialInicialEsOtro ? initial.tipo_material : '');
 
-  // Coordenadas del centro de referencia de la zona: los campos manuales se
-  // muestran desde el inicio (sin geolocalización automática al abrir) y solo
-  // se solicita permiso al navegador cuando se pulsa "Usar ubicación actual".
+  // Reference center of the zone: manual fields are visible from the start (no
+  // automatic geolocation); browser permission is requested only on "Usar ubicación actual".
   const [coordsIniciales] = useState(() => coordenadasInicialesZona(initial));
   const [latitud, setLatitud] = useState(coordsIniciales.lat);
   const [longitud, setLongitud] = useState(coordsIniciales.lng);
@@ -94,7 +90,7 @@ function ZonaForm({ initial = {}, isEdit, onSubmit, saving, error }) {
   };
 
   const [zonas, setZonas] = useState(initial.zonas ?? []);
-  // Coordenadas válidas: numéricas y dentro de rango (lat ±90, lng ±180).
+  // Valid coordinates: numeric and in range (lat ±90, lng ±180).
   const hayCoordenadas = latitud !== '' && longitud !== ''
     && Math.abs(Number(latitud)) <= 90 && Math.abs(Number(longitud)) <= 180;
   const [validationError, setValidationError] = useState(null);
@@ -110,8 +106,7 @@ function ZonaForm({ initial = {}, isEdit, onSubmit, saving, error }) {
       return;
     }
     if (tipoMaterial === 'otro' && !tipoMaterialOtro.trim()) {
-      // La sección opcional puede estar colapsada: se expande y se enfoca el
-      // campo para que el error sea visible y accionable.
+      // The optional section may be collapsed: expand it and focus the field so the error is visible.
       setShowOptional(true);
       setValidationError('Especifica el tipo de material.');
       setTimeout(() => document.getElementById('zona-tipo-material-otro')?.focus(), 0);
@@ -122,9 +117,8 @@ function ZonaForm({ initial = {}, isEdit, onSubmit, saving, error }) {
       return;
     }
     setValidationError(null);
-    // `latitud`/`longitud` son solo el punto de referencia para centrar el
-    // mapa al dibujar zonas -- no se guardan aparte en la empresa, el
-    // backend no tiene ese campo. Lo único persistente es `zonas`.
+    // `latitud`/`longitud` only center the map while drawing zones; the backend has
+    // no such field. Only `zonas` is persisted.
     onSubmit({
       nombre,
       departamento,
@@ -184,7 +178,7 @@ function ZonaForm({ initial = {}, isEdit, onSubmit, saving, error }) {
         />
       </div>
 
-      {/* ── Información opcional colapsable ── */}
+      {/* ── Optional collapsible info ── */}
       <div style={{ marginBottom: 'var(--space-3-5)' }}>
         <button
           type="button"
@@ -241,8 +235,7 @@ function ZonaForm({ initial = {}, isEdit, onSubmit, saving, error }) {
         )}
       </div>
 
-      {/* Ubicación de referencia -- ingreso manual visible desde el inicio +
-          botón explícito para usar la ubicación actual. */}
+      {/* Reference location: manual entry visible from the start + explicit button to use the current one. */}
       <div style={{ marginBottom: 'var(--space-3-5)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)', marginBottom: 6 }}>
           <span style={{ ...labelStyle, marginBottom: 0 }}>Ubicación de referencia</span>
@@ -289,8 +282,7 @@ function ZonaForm({ initial = {}, isEdit, onSubmit, saving, error }) {
         )}
       </div>
 
-      {/* Zona: obligatoria. El mapa se mantiene sincronizado con la ubicación
-          de referencia de arriba. */}
+      {/* Zone: required. The map stays in sync with the reference location above. */}
       <div style={{ marginBottom: 'var(--space-3-5)' }}>
         <span style={{ ...labelStyle, display: 'block' }}>Zona en el mapa *</span>
         <ZonaMapPicker
@@ -321,13 +313,11 @@ function ZonaForm({ initial = {}, isEdit, onSubmit, saving, error }) {
   );
 }
 
-// ─── ZonasPage ──────────────────────────────────────────────────────────────
-// Ruta /zonas -- exclusiva de super_admin (mismo backend que ya exigía
-// GET/POST/PUT /empresas solo para ese rol). Una Zona ES una Empresa/
-// Afiliación (misma entidad, back a back): el "cuadrado grande" con
-// departamento/ciudad/tipo de material/área dibujada en el mapa. Los
-// Puntos (antes Bloques) viven DENTRO de una zona y se administran aparte,
-// en /puntos.
+// ─── ZonasPage ───
+// Route /zonas, super_admin only (same backend rule as GET/POST/PUT /empresas).
+// A zone IS a company/affiliation: the big container with department, city,
+// material type and the area drawn on the map. Points live inside a zone and
+// are managed separately at /puntos.
 export default function ZonasPage() {
   const { empresas, loading, error, mutating, mutError, crearEmpresa, editarEmpresa, eliminarEmpresa, refetch } = useGestionEmpresas();
   const filasSkeleton = useConteoRecordado('zonas:lista', empresas, loading);
@@ -335,13 +325,13 @@ export default function ZonasPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [editZona, setEditZona] = useState(null);
   const [confirmToggle, setConfirmToggle] = useState(null); // { zona, activarDespues }
-  const [confirmEliminar, setConfirmEliminar] = useState(null); // zona a eliminar
+  const [confirmEliminar, setConfirmEliminar] = useState(null); // zone to delete
   const [eliminarError, setEliminarError] = useState(null);
   const [formError, setFormError] = useState(null);
   const [toast, setToast] = useState(null);
 
-  // El logo se aplica después de guardar la zona. Si falla, la zona ya quedó
-  // guardada: se avisa en el aviso final en vez de dejar el formulario abierto.
+  // The logo is applied after the zone is saved. If it fails, the zone is already
+  // saved and the final notice says so instead of leaving the form open.
   const guardarLogo = async (idEmpresa, logo) => {
     if (!logo.archivo && !logo.quitar) return null;
     try {
@@ -384,15 +374,15 @@ export default function ZonasPage() {
       await editarEmpresa(zona.id_empresa, { activa: activarDespues });
       setToast(activarDespues ? 'Zona activada correctamente.' : 'Zona desactivada correctamente.');
     } catch {
-      // mutError muestra el error en el banner sobre la tabla; el diálogo
-      // se cierra igual para que ese banner no quede tapado por el overlay.
+      // mutError shows the error in the banner above the table; the dialog closes
+      // anyway so the overlay does not cover that banner.
     } finally {
       setConfirmToggle(null);
     }
   };
 
-  // El 409 del backend dice qué falta (puntos, usuarios, archivos): el diálogo
-  // queda abierto con ese mensaje para que no se pierda.
+  // The backend's 409 says what is missing (points, users, files); the dialog
+  // stays open with that message so it is not lost.
   const handleEliminar = async () => {
     if (!confirmEliminar) return;
     setEliminarError(null);
@@ -499,7 +489,7 @@ export default function ZonasPage() {
                             >
                               <IconoActivar size={13} />
                             </button>
-                            {/* Eliminar: esta página es solo de super_admin (RoleRoute); el backend también lo exige. */}
+                            {/* Delete: super_admin only (RoleRoute); the backend enforces it too. */}
                             <button
                               onClick={() => { setConfirmEliminar(e); setEliminarError(null); }}
                               title="Eliminar zona"

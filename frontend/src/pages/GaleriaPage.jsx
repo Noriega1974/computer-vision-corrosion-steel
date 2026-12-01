@@ -27,15 +27,14 @@ import Skeleton, { SkeletonLinea, SkeletonCaja } from '../components/Skeleton';
 import { CARD_TITULO_STYLE, CARD_SUBTITULO_STYLE, CARD_PILDORA_STYLE } from '../components/cardTextStyles';
 import { useConteoRecordado } from '../hooks/useConteoRecordado';
 
-// El resumen de carpetas y la búsqueda usan las 1000 mediciones más recientes
-// (máximo del backend, sin máscaras ni detecciones). Las fotos de un punto se
-// piden aparte a /mediciones/{id_punto} para no quedar truncadas.
+// The folder summary and search use the 1000 most recent measurements (backend max,
+// no masks or detections). A point's photos are requested separately from
+// /mediciones/{id_punto} so they are not truncated.
 const LIMITE_MEDICIONES = 1000;
 
-// Rejilla de tarjetas fantasma con la misma geometria y tipografia que
-// CarpetaCard / MedicionCard: cada barra de texto va dentro de un elemento con
-// el estilo del texto real, asi el alto de linea es el mismo y nada se estira.
-// `conNivel`: las tarjetas de punto llevan fila de nivel (las de zona, no).
+// Ghost-card grid with the same geometry and typography as CarpetaCard / MedicionCard:
+// each text bar sits in an element with the real text style so line height matches.
+// `conNivel`: point cards have a level row (zone cards do not).
 function GaleriaSkeleton({ cantidad, fotos = false, conNivel = false }) {
   const filaNivel = (
     <div style={{
@@ -135,13 +134,13 @@ const botonAmbarStyle = {
 // Server-side cap of GET /mediciones/{punto}?limite= (LIMITE_PUNTO_MAX).
 const LIMITE_FOTOS_PUNTO = 500;
 
-// ─── Página Galería ───────────────────────────────────────────────────────────
-// Tres niveles con ruta propia (el botón Atrás del navegador funciona):
-//   /galeria                              empresas (super_admin con varias) o puntos
-//   /galeria/zona/:empresaId              puntos de una empresa
-//   /galeria/zona/:empresaId/:bloqueId    fotos de un punto
-// Con una búsqueda activa (?q=) se muestran, en cualquier nivel, todas las
-// fotos que coinciden. (/galeria/:idMedicion sigue siendo la ficha de una medición.)
+// ─── Gallery page ───
+// Three levels, each with its own route (browser Back works):
+//   /galeria                              companies (super_admin with several) or points
+//   /galeria/zona/:empresaId              a company's points
+//   /galeria/zona/:empresaId/:bloqueId    a point's photos
+// With an active search (?q=) every level shows all matching photos.
+// (/galeria/:idMedicion remains the measurement detail.)
 export default function GaleriaPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -149,20 +148,20 @@ export default function GaleriaPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const { mediciones, loading, error, refetch } = useMediciones(LIMITE_MEDICIONES, { resumen: true });
-  // Las fotos sin punto ("_sin") no tienen id que consultar: salen del resumen.
+  // Photos without a point ("_sin") have no id to query: they come from the summary.
   const idPuntoApi = bloqueId && bloqueId !== SIN_ASIGNAR ? bloqueId : null;
   const { mediciones: medicionesPunto, loading: cargandoPunto, error: errorPunto, refetch: refetchPunto } =
     useMedicionesPunto(idPuntoApi, { completo: true });
   const { bloques, loading: cargandoBloques } = useBloques(true);
   const { user } = useAuth();
   const esSuperAdmin = user?.groups?.includes('super_admin');
-  // /upload es solo para super_admin, admin y tecnico (RoleRoute): el cliente no ve el acceso.
+  // /upload is for super_admin, admin and tecnico only (RoleRoute): cliente does not see the link.
   const puedeSubir = ['super_admin', 'admin', 'tecnico'].some(r => user?.groups?.includes(r));
   const { empresas } = useEmpresas(esSuperAdmin);
   const { perfil } = useUsuarioPerfil();
 
-  // ─── Búsqueda ─────────────────────────────────────────────────────────────
-  // Vive en la URL (?q=) para que Atrás desde una ficha conserve los resultados.
+  // ─── Search ───
+  // Lives in the URL (?q=) so Back from a detail keeps the results.
   const q = searchParams.get('q') ?? '';
   const [texto, setTexto] = useState(q);
   useEffect(() => { setTexto(q); }, [q]);
@@ -173,9 +172,9 @@ export default function GaleriaPage() {
   }, [texto, q, setSearchParams]);
   const consulta = normalizar(q);
 
-  // ─── Nombres ──────────────────────────────────────────────────────────────
-  // La medición solo trae empresa_id: super_admin resuelve contra la lista de
-  // empresas; el resto solo ve su propia empresa (la del perfil).
+  // ─── Names ───
+  // The measurement only carries empresa_id: super_admin resolves against the company
+  // list; everyone else only sees their own company (from the profile).
   const nombreEmpresa = (id) => {
     if (id === SIN_ASIGNAR) return 'Sin zona';
     const nombre = esSuperAdmin
@@ -183,8 +182,8 @@ export default function GaleriaPage() {
       : perfil?.empresa_nombre;
     return nombre ?? 'Zona';
   };
-  // Logo de la empresa (URL prefirmada de corta vigencia): super_admin lo toma de
-  // la lista de empresas; el resto, de su propia afiliación en el perfil.
+  // Company logo (short-lived presigned URL): super_admin takes it from the company
+  // list; others from their own affiliation in the profile.
   const logoEmpresa = (id) => {
     if (id === SIN_ASIGNAR) return null;
     return (esSuperAdmin
@@ -195,9 +194,9 @@ export default function GaleriaPage() {
   const portadaPunto = (id) => bloques.find(b => b.id_bloque === id)?.portada_url ?? null;
   const nombrePunto = (m) => m.bloque_nombre ?? 'Sin punto asignado';
 
-  // ─── Carpetas ─────────────────────────────────────────────────────────────
+  // ─── Folders ───
   const carpetasEmpresa = useMemo(() => carpetasDeEmpresas(mediciones), [mediciones]);
-  // Solo un super_admin con datos de varias empresas necesita ese nivel.
+  // Only a super_admin with data from several companies needs that level.
   const variasEmpresas = esSuperAdmin && (carpetasEmpresa.length > 1 || empresas.length > 1);
   const empresaActual = empresaId ?? carpetasEmpresa[0]?.id ?? perfil?.empresa_id ?? bloques[0]?.empresa_id;
   const deEmpresa = useMemo(
@@ -224,7 +223,7 @@ export default function GaleriaPage() {
     ? nombrePunto(fotosDelPunto[0])
     : (bloqueActualObj?.nombre ?? 'Punto');
 
-  // Migas: la empresa solo aparece si existe ese nivel para este usuario.
+  // Breadcrumbs: the company only appears if that level exists for this user.
   const tramos = [{ label: 'Galería', to: '/galeria' }];
   if (nivelVista === 'busqueda') {
     tramos.push({ label: 'Resultados de la búsqueda' });
@@ -257,7 +256,7 @@ export default function GaleriaPage() {
   const [toolbarRight, setToolbarRight] = useState(null);
   const [seleccionando, setSeleccionando] = useState(false);
 
-  // ─── Contenido ────────────────────────────────────────────────────────────
+  // ─── Content ───
   const itemsEmpresa = carpetasEmpresa.map(c => ({
     key: c.id,
     to: `/galeria/zona/${c.id}`,
@@ -281,13 +280,13 @@ export default function GaleriaPage() {
     };
   });
 
-  // En la página de un punto manda la carga de ese punto, no la del resumen.
+  // On a point's page, that point's load wins over the summary's.
   const enPunto = nivelVista === 'fotos' && idPuntoApi;
   const cargando = enPunto ? cargandoPunto && medicionesPunto.length === 0 : loading && mediciones.length === 0;
   const fallo = enPunto ? errorPunto : error;
   const sinDatos = enPunto ? medicionesPunto.length === 0 : mediciones.length === 0;
 
-  // Cuantas tarjetas fantasma: lo que tenia esta misma vista la ultima vez.
+  // Ghost card count: what this same view had last time.
   const itemsConteo = nivelVista === 'busqueda' ? resultados
     : nivelVista === 'fotos' ? fotosDelPunto
     : nivelVista === 'empresas' ? itemsEmpresa : itemsPunto;
@@ -307,7 +306,7 @@ export default function GaleriaPage() {
     contenido = <ErrorEstado titulo="No se pudieron cargar las mediciones." detalle={fallo} onRetry={enPunto ? refetchPunto : refetch} />;
   } else if (!enPunto && !cargandoBloques && (
     (mediciones.length === 0 && carpetasPunto.length === 0)
-    // Super admin sin fotos: el nivel de empresas saldria vacio (hay puntos o empresas, pero ninguna foto).
+    // Super admin with no photos: the companies level would be empty (points or companies exist, but no photo).
     || (nivelVista === 'empresas' && itemsEmpresa.length === 0)
   )) {
     contenido = (
@@ -393,7 +392,7 @@ export default function GaleriaPage() {
     <div style={{ padding: '12px 20px 80px' }}>
       <GaleriaBreadcrumb tramos={tramos} />
 
-      {/* ── Título + subtítulo compacto en una sola línea ── */}
+      {/* ── Title + compact one-line subtitle ── */}
       <div style={{
         display: 'flex', alignItems: 'baseline', flexWrap: 'wrap',
         columnGap: 10, rowGap: 2, marginBottom: 8,
@@ -411,7 +410,7 @@ export default function GaleriaPage() {
         )}
       </div>
 
-      {/* ── Barra única: buscador a la izquierda + conteo/orden/seleccionar a la derecha ── */}
+      {/* ── Single bar: search on the left + count/order/select on the right ── */}
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         flexWrap: 'wrap', gap: 8, marginBottom: 10,

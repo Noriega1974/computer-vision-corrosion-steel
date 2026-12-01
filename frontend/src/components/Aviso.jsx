@@ -19,7 +19,7 @@ function estiloTono(token) {
   };
 }
 
-// Floating toast, auto-dismissed after 3.5 s (same behavior as the old local copies).
+// Floating toast, auto-dismissed after 3.5 s.
 export default function Aviso({ message, onDismiss, tone = 'exito' }) {
   // Keep the latest onDismiss in a ref so a parent re-render (inline arrow)
   // does not restart the 3.5 s timer.

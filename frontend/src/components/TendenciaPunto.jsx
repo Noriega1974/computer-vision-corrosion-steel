@@ -105,18 +105,17 @@ function Lectura({ d, estrecho }) {
   );
 }
 
-// Mitad derecha de "Indicadores globales": tendencia del área corroída del
-// punto elegido en el mapa o en la lista. Un punto por día (promedio de todas
-// las fotos del día), así escala a miles de mediciones. Arriba: promedio y banda
-// mín-máx; abajo: fotos por nivel de cada día. Sin punto muestra un aviso.
+// Right half of "Indicadores globales": corroded-area trend of the point chosen on the
+// map or list. One point per day (average of the day's photos), so it scales to
+// thousands of measurements. Top: average and min-max band; bottom: photos per level
+// per day. With no point it shows a notice.
 export default function TendenciaPunto({ punto }) {
   const alto = ALTO_GRAFICA;
   const idPunto = punto?.id_bloque;
   const anios = useMemo(() => aniosDesde(anioColombia()), []);
   const resumen = useResumenDiario({ anios, idPunto, habilitado: Boolean(idPunto) });
   const loading = resumen.loading;
-  // Lectura del punto bajo el cursor; va en una línea fija sobre la gráfica
-  // para no tapar los ejes.
+  // Reading of the point under the cursor; fixed line above the chart so it never covers the axes.
   const [puntoActivo, setPuntoActivo] = useState(null);
   // A hovered day of the previous point must not linger when another is chosen.
   useEffect(() => { setPuntoActivo(null); }, [idPunto]);

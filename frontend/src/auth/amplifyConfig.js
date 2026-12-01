@@ -1,6 +1,6 @@
 import { Amplify } from 'aws-amplify';
 
-// Configuración de Amplify v6 — solo módulo Auth, sin UI ni Storage
+// Amplify v6 configuration: Auth module only, no UI or Storage
 Amplify.configure({
   Auth: {
     Cognito: {

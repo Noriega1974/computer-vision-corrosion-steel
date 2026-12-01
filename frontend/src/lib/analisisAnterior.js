@@ -1,6 +1,6 @@
-// Comparación "antes → ahora" del botón temporal "Reintentar análisis".
-// `analisis_anterior` lo guarda el backend la primera vez que se reanaliza una
-// medición (el análisis ORIGINAL; reintentar de nuevo no lo reemplaza).
+// "Before → now" comparison for the temporary "Reintentar análisis" button.
+// The backend stores `analisis_anterior` the first time a measurement is re-analyzed
+// (the ORIGINAL analysis; further retries do not replace it).
 import { nivelLabel } from './statusUtils.js';
 import { baseArea, etiquetaBase, formatoPct } from './textUtils.js';
 
@@ -12,9 +12,8 @@ function describir(pct, nivel, base, modelo) {
   return `${formatoPct(pct)} (${partes.join(', ')})`;
 }
 
-// { anterior, actual } listos para mostrar, o null si la medición nunca se
-// reanalizó. El modelo solo se muestra del análisis anterior (el actual ya se
-// ve en el resto de la ficha).
+// { anterior, actual } ready to show, or null if the measurement was never re-analyzed.
+// The model is only shown for the previous analysis (the current one is visible elsewhere).
 export function comparacionAnalisis(medicion) {
   const prev = medicion?.analisis_anterior;
   if (!prev || prev.area_corroida_pct == null) return null;

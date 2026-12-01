@@ -2,18 +2,14 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiGet, apiPost, apiPut, apiDelete } from '../lib/apiClient';
 import { useRefreshKey } from './RefreshKeyContext';
 
-// GET/POST /bloques y PUT/DELETE /bloques/{id_bloque} -- misma Lambda que
-// /puntos (ver handler.py de api_puntos). GET lo puede llamar cualquier rol
-// autenticado: super_admin ve todos (o filtra con ?empresa_id=), el resto
-// ve solo los de su propia empresa (scopeado por el backend). POST/PUT/DELETE
-// son admin/super_admin únicamente.
+// GET/POST /bloques and PUT/DELETE /bloques/{id_bloque} (same Lambda as /puntos, see
+// api_puntos handler.py). GET is open to any authenticated role: super_admin sees all
+// (or filters with ?empresa_id=), others only their own company (scoped by the backend).
+// POST/PUT/DELETE are admin/super_admin only.
 //
-// `enabled` evita el fetch para roles/vistas que no lo necesitan (mismo
-// patrón que useEmpresas). `empresaId` agrega ?empresa_id= a la query --
-// solo tiene efecto real para super_admin (el resto ya viene scopeado por
-// el backend sin importar el parámetro); se usa en el selector de afiliación
-// del formulario de punto (BloqueForm, en BloquesPage) cuando super_admin
-// elige una.
+// `enabled` skips the fetch for roles/views that do not need it (same pattern as
+// useEmpresas). `empresaId` adds ?empresa_id=, which only matters for super_admin;
+// used by the affiliation selector of the point form (BloqueForm in BloquesPage).
 export function useBloques(enabled = true, empresaId) {
   const { key: globalKey } = useRefreshKey();
   const [localKey, setLocalKey] = useState(0);
@@ -57,9 +53,8 @@ export function useBloques(enabled = true, empresaId) {
   return { bloques, loading, error, refetch };
 }
 
-// Gestión completa (CRUD) para BloquesPage. Reusa useBloques sin filtro de
-// empresa: super_admin ve todos los bloques de todas las afiliaciones en la
-// tabla (con columna Empresa), admin ve solo los suyos.
+// Full CRUD for BloquesPage. Reuses useBloques with no company filter: super_admin
+// sees every bloque of every affiliation (with an Empresa column), admin only their own.
 export function useGestionBloques(enabled = true) {
   const { bloques, loading, error, refetch } = useBloques(enabled);
   const [mutating, setMutating] = useState(false);
@@ -80,8 +75,8 @@ export function useGestionBloques(enabled = true) {
     }
   }, [refetch]);
 
-  // payload acepta { nombre?, descripcion?, activo? } -- el backend
-  // (PUT /bloques/{id_bloque}) actualiza solo los campos presentes.
+  // payload accepts { nombre?, descripcion?, activo? }; the backend
+  // (PUT /bloques/{id_bloque}) updates only the fields present.
   const editarBloque = useCallback(async (idBloque, payload) => {
     setMutating(true);
     setMutError(null);
@@ -97,8 +92,7 @@ export function useGestionBloques(enabled = true) {
     }
   }, [refetch]);
 
-  // 409 si el bloque (punto) tiene mediciones asociadas -- el mensaje real
-  // del backend viaja en mutError tal cual, sin reescribirlo acá.
+  // 409 if the bloque (punto) has measurements; the backend's message reaches mutError unchanged.
   const eliminarBloque = useCallback(async (idBloque) => {
     setMutating(true);
     setMutError(null);

@@ -19,34 +19,32 @@ import {
   etiquetaFiltroFechas,
 } from '../lib/fechas';
 
-// Selector de fechas reutilizable (día único o rango) con popover flotante.
+// Reusable date picker (single day or range) with a floating popover.
 //
-// Reglas de confirmación:
-//  - Día único: elegir un día confirma al instante (no hay borrador que se pierda).
-//    Con `allowModeSwitch={false}` dispara solo `onChange(iso)`; si el modo se puede
-//    cambiar, dispara solo `onChangeRango(iso, iso)`.
-//  - Rango: los clics arman un borrador y "Aplicar" lo confirma. Cerrar sin aplicar
-//    descarta el borrador y al reabrir se muestra el valor confirmado. Con solo el
-//    inicio elegido, Aplicar confirma "desde X en adelante" (fin vacío); el chip
-//    "Todo hasta este día" confirma el caso inverso (inicio vacío).
+// Confirmation rules:
+//  - Single day: picking a day confirms at once. With `allowModeSwitch={false}` it
+//    fires only `onChange(iso)`; if the mode can switch, only `onChangeRango(iso, iso)`.
+//  - Range: clicks build a draft and "Aplicar" confirms it. Closing without applying
+//    discards the draft. With only a start chosen, Aplicar confirms "from X onward"
+//    (empty end); the "Todo hasta este día" chip confirms the inverse (empty start).
 //
-// Teclado (patrón grid de WAI-ARIA): un solo tab stop en la grilla, flechas,
-// Inicio/Fin (lunes/domingo de la semana), RePág/AvPág (mes), Enter/Espacio
-// seleccionan, Escape cierra y devuelve el foco al botón disparador.
+// Keyboard (WAI-ARIA grid pattern): one tab stop in the grid, arrows, Home/End
+// (Monday/Sunday), PageUp/PageDown (month), Enter/Space select, Escape closes and
+// returns focus to the trigger.
 export default function DatePicker({
   mode: initialMode = 'range',
   allowModeSwitch = true,
-  // Modo single
+  // Single mode
   value = '',
   onChange,
-  // Modo range
+  // Range mode
   fechaInicio = '',
   fechaFin = '',
   onChangeRango,
-  // Límites y contexto
+  // Limits and context
   maxISO = hoyColombiaISO(),
   inspecciones = null,
-  // Fecha ISO (p. ej. la última medición) donde abre el calendario si no hay valor elegido
+  // ISO date (e.g. the latest measurement) where the calendar opens when no value is chosen
   mesInicial = '',
   ctaLabel = 'Filtrar fotos',
   clearLabel,
@@ -67,11 +65,11 @@ export default function DatePicker({
   const popoverId = useId();
   const [abierto, setAbierto] = useState(false);
 
-  // Modo elegido por el usuario cuando se puede cambiar; si no, manda la prop.
+  // Mode chosen by the user when switchable; otherwise the prop decides.
   const [modoElegido, setModoElegido] = useState(null);
   const modo = allowModeSwitch ? (modoElegido ?? initialMode) : initialMode;
 
-  // Borradores mientras el usuario elige. Se reinician desde las props al abrir.
+  // Drafts while the user picks; reset from props on open.
   const [draftUnica, setDraftUnica] = useState('');
   const [draftDesde, setDraftDesde] = useState('');
   const [draftHasta, setDraftHasta] = useState('');
@@ -110,7 +108,7 @@ export default function DatePicker({
     if (devolverFoco) triggerRef.current?.focus();
   };
 
-  // Cerrar con clic afuera (el foco queda donde el usuario hizo clic)
+  // Close on outside click (focus stays where the user clicked)
   useEffect(() => {
     if (!abierto) return undefined;
     const alClick = (e) => {
@@ -120,7 +118,7 @@ export default function DatePicker({
     return () => document.removeEventListener('mousedown', alClick);
   }, [abierto]);
 
-  // Conteo de fotos dentro de la selección actual (si se provee la lista)
+  // Photo count within the current selection (if the list is provided)
   const conteoEnSeleccion = useMemo(() => {
     if (!Array.isArray(inspecciones)) return null;
     const d = modo === 'single' ? draftUnica : draftDesde;
@@ -164,7 +162,7 @@ export default function DatePicker({
     return filas;
   }, [celdas]);
 
-  // Roving tabindex: un único día de la grilla es alcanzable con Tab.
+  // Roving tabindex: a single grid day is reachable with Tab.
   const diaTabulable = useMemo(() => {
     const habilitadas = celdas.filter((c) => c.esMesActual && !c.deshabilitada);
     return (
@@ -176,22 +174,22 @@ export default function DatePicker({
     )?.iso;
   }, [celdas, focoISO]);
 
-  // Al abrir, el foco entra al calendario (día tabulable).
+  // On open, focus enters the calendar (tabbable day).
   useEffect(() => {
     if (!abierto) return;
     rootRef.current?.querySelector('.dp-day[tabindex="0"]')?.focus();
-    // Solo al abrir: los cambios de mes no deben robar el foco.
+    // Only on open: month changes must not steal focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abierto]);
 
-  // Mover el foco tras navegar con teclado (el botón destino puede ser de otro mes).
+  // Move focus after keyboard navigation (the target button may be in another month).
   useEffect(() => {
     if (!solicitarFoco.current) return;
     solicitarFoco.current = false;
     rootRef.current?.querySelector(`.dp-day[data-iso="${focoISO}"]`)?.focus();
   }, [focoISO, vistaMes]);
 
-  // No permitir navegar a meses íntegramente posteriores a maxISO
+  // Do not allow navigating to months entirely after maxISO
   const puedeMesSiguiente = hayMesSiguiente(vistaMes, tope);
 
   const cambiarMes = (delta) => {
@@ -214,7 +212,7 @@ export default function DatePicker({
     }
   };
 
-  // Día único: confirma de inmediato por el callback que corresponde y cierra.
+  // Single day: confirms immediately via the matching callback and closes.
   const confirmarUnica = (iso) => {
     setDraftUnica(iso);
     if (esSoloUnico) onChange?.(iso);
@@ -287,7 +285,7 @@ export default function DatePicker({
     cerrar();
   };
 
-  // Rango abierto por el inicio: "todo hasta este día" (sin fecha de inicio).
+  // Open-start range: "everything up to this day" (no start date).
   const aplicarSoloHasta = () => {
     onChangeRango?.('', draftDesde);
     cerrar();
@@ -305,13 +303,13 @@ export default function DatePicker({
 
   const alTeclaRaiz = (e) => {
     if (e.key === 'Escape' && abierto) {
-      // Solo se cierra el selector: un modal padre no debe cerrarse con la misma tecla.
+      // Only the picker closes: a parent modal must not close on the same key.
       e.stopPropagation();
       cerrar();
     }
   };
 
-  // Etiqueta del botón disparador cuando está cerrado
+  // Trigger button label when closed
   const etiquetaDisparador = useMemo(() => {
     if (esSoloUnico) {
       if (!esFechaISOValida(value)) return 'Seleccionar fecha';
@@ -321,7 +319,7 @@ export default function DatePicker({
     return etiquetaFiltroFechas(fechaInicio, fechaFin);
   }, [esSoloUnico, value, fechaInicio, fechaFin, hoyISO]);
 
-  // Insignia con la cantidad de días; no aplica a rangos abiertos ni a día único.
+  // Badge with the day count; not for open ranges or a single day.
   const diasActivosBadge = useMemo(() => {
     if (esSoloUnico) return null;
     if (!esFechaISOValida(fechaInicio) || !esFechaISOValida(fechaFin)) return null;
@@ -352,8 +350,7 @@ export default function DatePicker({
 
       {abierto && (
         <>
-        {/* Fondo de la hoja inferior (solo pantallas angostas): hermano del popover, no hijo,
-            para quedar detrás de la hoja sin oscurecerla. */}
+        {/* Bottom-sheet backdrop (narrow screens only): sibling of the popover, not a child, so it sits behind the sheet without dimming it. */}
         <div className="dp-backdrop" onClick={() => cerrar()} aria-hidden="true" />
         <div
           id={popoverId}
@@ -361,18 +358,18 @@ export default function DatePicker({
           role="dialog"
           aria-label="Selector de fecha"
         >
-          {/* Cierre visible solo en pantallas angostas (hoja inferior) */}
+          {/* Close button, narrow screens only (bottom sheet) */}
           <button type="button" className="dp-close" aria-label="Cerrar selector de fecha" onClick={() => cerrar()}>
             Cerrar
           </button>
 
-          {/* Encabezado contextual legible */}
+          {/* Readable contextual header */}
           <div className="dp-header-summary" aria-live="polite">
             <div className="dp-header-summary__title">{resumen.titulo}</div>
             <div className="dp-header-summary__subtitle">{resumen.subtitulo}</div>
           </div>
 
-          {/* Selector de modo: Día único vs Rango de fechas */}
+          {/* Mode selector: single day vs date range */}
           {allowModeSwitch && (
             <div className="dp-mode-switch" role="group" aria-label="Modo de selección de fecha">
               <button
@@ -394,7 +391,7 @@ export default function DatePicker({
             </div>
           )}
 
-          {/* Atajos rápidos */}
+          {/* Quick shortcuts */}
           <div className="dp-shortcuts" role="group" aria-label="Atajos de fecha">
             <button type="button" className="dp-shortcut-chip" onClick={() => aplicarAtajo('hoy')}>
               Hoy
@@ -416,7 +413,7 @@ export default function DatePicker({
                 </button>
               </>
             )}
-            {/* Siempre presente (oculto cuando no aplica) para que la grilla no se desplace */}
+            {/* Always present (hidden when not applicable) so the grid does not shift */}
             {!esSoloUnico && (
               <button
                 type="button"
@@ -432,7 +429,7 @@ export default function DatePicker({
             )}
           </div>
 
-          {/* Navegación de mes y año */}
+          {/* Month and year navigation */}
           <div className="dp-nav">
             <button
               type="button"
@@ -456,7 +453,7 @@ export default function DatePicker({
             </button>
           </div>
 
-          {/* Grilla: encabezados + 6 semanas (role=row) con un solo tab stop */}
+          {/* Grid: headers + 6 weeks (role=row) with a single tab stop */}
           <div
             className="dp-grid"
             role="grid"
@@ -540,7 +537,7 @@ export default function DatePicker({
             ))}
           </div>
 
-          {/* Acciones: el día único ya se confirmó al elegirlo, solo el rango necesita Aplicar */}
+          {/* Actions: a single day is confirmed on pick; only a range needs Aplicar */}
           <div className="dp-footer">
             <button type="button" className="dp-btn-clear" onClick={limpiarSeleccion}>
               {etiquetaLimpiar}

@@ -18,30 +18,29 @@ import TarjetaLote, { FichaDetalleLote } from './TarjetaLote';
 import { formatFecha } from '../utils/dateFormat';
 import { IconoCamara, IconoHumedad, IconoLluvia, IconoReloj, IconoTemperatura, IconoViento } from './Iconos';
 
-// Estilos de texto compartidos con el esqueleto: mismo line-height cargado o no.
+// Text styles shared with the skeleton: same line-height loaded or not.
 const RESUMEN_STYLE = {
   fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.35,
   fontFamily: 'var(--font-ui)', fontVariantNumeric: 'tabular-nums',
 };
 const HISTORIAL_LINEA_STYLE = { fontSize: 'var(--text-3xs)', fontWeight: 600, fontFamily: 'var(--font-data)' };
 
-// Filas por tanda en el detalle de un día o de un lote (un día puede tener cientos).
+// Rows per batch in a day's or batch's detail (a day can have hundreds).
 const FILAS_POR_TANDA = 25;
 
-// ─── Tarjeta Flashcard de Ubicación (Dashboard) ─────────────────────────────
-// Historial: las cajas de día salen del resumen diario del servidor (una consulta por
-// año, desde 2026 hasta el actual; hoy es una sola), así que cuentan TODAS las fotos
-// del punto y no solo las más recientes. Al abrir un día se piden sus fotos completas
-// (hasta 500) y se muestran primero las tarjetas de lote de ese día y después SOLO las
-// fotos sueltas: las de un lote se ven dentro de su tarjeta, nunca repetidas aquí.
+// ─── Location flashcard (Dashboard) ───
+// History: day boxes come from the server's daily summary (one query per year, from
+// 2026 to now; currently one), so they count ALL of the point's photos. Opening a day
+// requests its full photos (up to 500) and shows that day's batch cards first, then ONLY
+// single photos: a batch's photos appear inside its card, never repeated here.
 export default function PlantDetail({ punto }) {
   const idPunto = punto?.id_bloque;
-  // Solo la última medición (nivel, clima, área); el historial sale del resumen.
+  // Only the latest measurement (level, weather, area); the history comes from the summary.
   const { mediciones: ultimas, loading: cargandoUltima, error: errorUltima } = useMedicionesPunto(idPunto, { limite: 1 });
   const anios = useMemo(() => aniosDesde(anioColombia()), []);
   const resumen = useResumenDiario({ anios, idPunto, habilitado: Boolean(idPunto) });
-  // El resumen diario (conteos e historial) y la última medición (área, clima) se
-  // cargan y fallan por separado: un fallo no reemplaza el contenido del otro.
+  // The daily summary (counts, history) and the latest measurement (area, weather)
+  // load and fail separately: one failing never replaces the other's content.
   const filasSkeleton = useConteoRecordado(`dashboard:historial:${idPunto}`, resumen.dias, resumen.loading, 4);
   const [diaSeleccionado, setDiaSeleccionado] = useState(null);
   const [loteSeleccionado, setLoteSeleccionado] = useState(null);
@@ -69,7 +68,7 @@ export default function PlantDetail({ punto }) {
     [resumen.dias, diaSeleccionado],
   );
 
-  // Fotos del día abierto separadas en lotes y sueltas (sin duplicar).
+  // Open day's photos split into batches and singles (no duplicates).
   const agrupadoDia = useMemo(() => agruparPorLote(delDia.mediciones), [delDia.mediciones]);
   const sueltasDia = useMemo(
     () => [...agrupadoDia.sueltas].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)),
@@ -117,13 +116,12 @@ export default function PlantDetail({ punto }) {
     <div style={{
       height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden',
     }}>
-      {/* Encabezado compacto del punto: 1) nombre + estado, 2) ciudad,
-          3) clima en una cuadrícula 2x2 de una línea por dato, 4) resumen. */}
+      {/* Compact point header: 1) name + status, 2) city, 3) weather in a 2x2 grid, 4) summary. */}
       <div style={{
         padding: '6px 10px', borderBottom: '1px solid var(--border)',
         background: bg, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 4,
       }}>
-        {/* 1-2. Nombre y estado en la misma línea; ciudad debajo */}
+        {/* 1-2. Name and status on the same line; city below */}
         <div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <div style={{
@@ -151,7 +149,7 @@ export default function PlantDetail({ punto }) {
           </div>
         </div>
 
-        {/* 3. Resumen compacto: conteo, clima en una fila y última área corroída */}
+        {/* 3. Compact summary: count, weather in one row and latest corroded area */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <div style={RESUMEN_STYLE}>
             {resumen.loading ? (
@@ -204,7 +202,7 @@ export default function PlantDetail({ punto }) {
         </div>
       </div>
 
-      {/* Historial: una caja por día; al abrir un día, sus lotes y fotos sueltas */}
+      {/* History: one box per day; opening a day shows its batches and single photos */}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 'var(--space-2)' }}>
         <div style={{
           flexShrink: 0,
@@ -378,7 +376,7 @@ const botonVolverStyle = {
   cursor: 'pointer',
 };
 
-// Caja de un día: fecha como título, "N mediciones · x lotes" debajo.
+// Day box: date as the title, "N mediciones · x lotes" below.
 function CajaDia({ dia, onAbrir }) {
   const nivel = dia.peor_nivel;
   const color = nivel == null ? 'var(--text-muted)' : nivelColor(nivel);
@@ -424,7 +422,7 @@ function CajaDia({ dia, onAbrir }) {
   );
 }
 
-// Fotos en filas verticales, en tandas de FILAS_POR_TANDA con "Mostrar más".
+// Photos in vertical rows, in batches of FILAS_POR_TANDA with "Mostrar más".
 function ListaFilas({ filas, visibles, onMas, idPunto }) {
   const mostradas = filas.slice(0, visibles);
   if (filas.length === 0) return null;
@@ -442,7 +440,7 @@ function ListaFilas({ filas, visibles, onMas, idPunto }) {
   );
 }
 
-// Cada fila abre el detalle de esa foto en la galería.
+// Each row opens that photo's detail in the gallery.
 function MedicionRow({ medicion, idPunto }) {
   const nivel = medicion.nivel_corrosion ?? 0;
   const color = nivelColor(nivel);

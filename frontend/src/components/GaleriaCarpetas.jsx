@@ -5,10 +5,9 @@ import NivelIcon from './NivelIcon';
 import { nivelColor, nivelLabel } from '../lib/statusUtils';
 import { iniciales as calcularIniciales } from '../lib/galeriaCarpetas';
 
-// Imagen de la carpeta. Punto: su foto de portada propia, recortada a cubrir.
-// Empresa: su logo completo (contain) sobre placa blanca. Si no hay imagen
-// cargada o la URL falla (p. ej. vencida), se muestra un círculo neutro con
-// sus iniciales (nunca la foto de la última medición).
+// Folder image. Point: its own cover photo, cropped to cover. Company: its full logo
+// (contain) on a white plate. With no loaded image or a failing URL (e.g. expired), a
+// neutral circle with its initials shows (never the latest measurement's photo).
 function CarpetaMedia({ portada, logo, iniciales, titulo }) {
   const [fallo, setFallo] = useState(false);
   const esEmpresa = logo !== undefined;
@@ -18,8 +17,8 @@ function CarpetaMedia({ portada, logo, iniciales, titulo }) {
     return (
       <img src={src} alt="" loading="lazy" onError={() => setFallo(true)}
         style={esEmpresa
-          // Placa blanca en ambos temas: los logos suelen venir con fondo blanco
-          // propio y así se funden con ella en vez de verse como un recuadro.
+          // White plate in both themes: logos usually come with their own white
+          // background and blend into it instead of looking like a box.
           ? { width: '100%', height: '100%', objectFit: 'contain', display: 'block', padding: 14, boxSizing: 'border-box', background: '#fff' }
           : { width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
     );
@@ -36,9 +35,9 @@ function CarpetaMedia({ portada, logo, iniciales, titulo }) {
   );
 }
 
-// Tarjeta de carpeta (patrón flashcard): imagen + nombre en negrita + subtítulo
-// suave (nunca la imagen sola), pie con detalle y botón píldora.
-// `logo` definido (url o null) la vuelve tarjeta de empresa; `iniciales` es su respaldo.
+// Folder card (flashcard pattern): image + bold name + soft subtitle (never the image
+// alone), footer with detail and a pill button. A defined `logo` (url or null) makes it
+// a company card; `iniciales` is its fallback.
 function CarpetaCard({ item }) {
   const { to, titulo, subtitulo, portada, logo, iniciales, detalle, nivel } = item;
   return (
@@ -102,7 +101,7 @@ function CarpetaCard({ item }) {
   );
 }
 
-// Rejilla de carpetas. `items`: [{ key, to, titulo, subtitulo, portada, logo?, iniciales?, detalle, nivel? }]
+// Folder grid. `items`: [{ key, to, titulo, subtitulo, portada, logo?, iniciales?, detalle, nivel? }]
 export default function GaleriaCarpetas({ items }) {
   return (
     <div style={{

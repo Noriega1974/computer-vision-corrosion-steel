@@ -56,13 +56,13 @@ const ctrlBtnStyle = {
   padding: 0,
 };
 
-// Recortador de foto de perfil con guía cuadrada redondeada (radio según
-// RATIO_RADIO_AVATAR, igual que el avatar en Configuración y barra lateral) y zoom con rueda,
-// pellizco de dos dedos o botones + / − / Restablecer.
+// Profile photo cropper with a rounded square guide (radius from RATIO_RADIO_AVATAR,
+// same as the avatar in Configuración and the sidebar) and zoom via wheel, two-finger
+// pinch or + / − / Restablecer buttons.
 export default function AvatarCropper({ onConfirm, onCancel }) {
   const inputRef = useRef(null);
   const visorRef = useRef(null);
-  const [img, setImg] = useState(null); // HTMLImageElement cargado
+  const [img, setImg] = useState(null); // loaded HTMLImageElement
   const [baseScale, setBaseScale] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -93,7 +93,7 @@ export default function AvatarCropper({ onConfirm, onCancel }) {
     setOffset(res.offset);
   }, []);
 
-  // Rueda del mouse sobre el visor: acerca/aleja directamente sin requerir Ctrl
+  // Mouse wheel over the viewer zooms directly, no Ctrl required
   useEffect(() => {
     const el = visorRef.current;
     if (!el || !img) return undefined;
@@ -112,8 +112,8 @@ export default function AvatarCropper({ onConfirm, onCancel }) {
     const file = e.target.files?.[0];
     if (!file) return;
     setErrorImagen('');
-    // Si el navegador no puede decodificar el archivo (p. ej. HEIC de iPhone),
-    // `image.onerror` es la única señal: sin este aviso el usuario ve que no pasa nada.
+    // If the browser cannot decode the file (e.g. iPhone HEIC), `image.onerror` is the
+    // only signal: without this notice the user sees nothing happen.
     const fallo = () => setErrorImagen(MENSAJE_IMAGEN_NO_VALIDA);
     const reader = new FileReader();
     reader.onerror = fallo;
@@ -195,12 +195,12 @@ export default function AvatarCropper({ onConfirm, onCancel }) {
     canvas.width = SALIDA_AVATAR;
     canvas.height = SALIDA_AVATAR;
     const ctx = canvas.getContext('2d');
-    // JPEG no tiene transparencia: sin fondo blanco un PNG transparente saldría negro.
+    // JPEG has no transparency: without a white background a transparent PNG would come out black.
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, SALIDA_AVATAR, SALIDA_AVATAR);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    // Exporta exactamente el área dentro del marco guía (MARCO_RECORTE -> SALIDA_AVATAR)
+    // Exports exactly the area inside the guide frame (MARCO_RECORTE -> SALIDA_AVATAR)
     const outputScale = escalaExportacionRecorte(MARCO_RECORTE, SALIDA_AVATAR);
     ctx.save();
     ctx.translate(SALIDA_AVATAR / 2, SALIDA_AVATAR / 2);
@@ -287,7 +287,7 @@ export default function AvatarCropper({ onConfirm, onCancel }) {
             pointerEvents: 'none',
           }}
         />
-        {/* Guía con la forma exacta del avatar (cuadrado con esquinas redondeadas, RADIO_RECORTE) */}
+        {/* Guide with the exact avatar shape (rounded square, RADIO_RECORTE) */}
         <div
           style={{
             position: 'absolute',
@@ -310,7 +310,7 @@ export default function AvatarCropper({ onConfirm, onCancel }) {
         </div>
       </div>
 
-      {/* Controles de zoom (+ / − / Restablecer) y cambio de archivo */}
+      {/* Zoom controls (+ / − / Restablecer) and file change */}
       <div
         style={{
           width: '100%',

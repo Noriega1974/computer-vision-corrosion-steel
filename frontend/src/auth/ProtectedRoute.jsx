@@ -3,8 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { apiGet } from '../lib/apiClient';
 
-// Pantalla centrada a página completa, compartida por el spinner de
-// verificación y por el bloqueo de cuenta sin registro.
+// Full-page centered screen, shared by the verification spinner and the unregistered-account block.
 function PantallaCentrada({ children }) {
   return (
     <div style={{
@@ -22,18 +21,15 @@ function PantallaCentrada({ children }) {
   );
 }
 
-// Redirige a /login si no hay sesión activa. Muestra spinner durante la
-// verificación inicial. Una vez autenticado en Cognito, confirma contra el
-// backend (GET /usuarios/me) que la cuenta exista en la tabla de usuarios y
-// que su afiliación esté activa: el backend ya no auto-crea cuentas
-// fantasma, así que un JWT válido sin fila en la tabla recibe 403 con el
-// mensaje (y los correos de los super_admin a quienes pedir el alta). Ese
-// mensaje se muestra acá, antes de renderizar el layout, porque ninguna
-// página interna lo mostraría por su cuenta.
+// Redirects to /login with no active session; shows a spinner during the initial check.
+// Once authenticated in Cognito, confirms against the backend (GET /usuarios/me) that the
+// account exists and its affiliation is active: a valid JWT with no row gets 403 with a
+// message (and the super_admin emails to ask). It is shown here, before the layout, since
+// no inner page would show it.
 export default function ProtectedRoute({ children }) {
   const { isAuthenticated, isLoading, user, logout } = useAuth();
   const location = useLocation();
-  // null = verificando, { ok: true } = pasa, { ok: false, mensaje } = bloqueado
+  // null = checking, { ok: true } = passes, { ok: false, mensaje } = blocked
   const [registro, setRegistro] = useState(null);
 
   useEffect(() => {
@@ -47,9 +43,8 @@ export default function ProtectedRoute({ children }) {
       .then(() => { if (!cancelled) setRegistro({ ok: true }); })
       .catch((err) => {
         if (cancelled) return;
-        // Solo un 403 significa "no registrado / afiliación inactiva". Un
-        // 500 o un fallo de red no deben dejar a todo el mundo afuera: se
-        // deja pasar y cada página muestra su propio error como hasta ahora.
+        // Only a 403 means "not registered / inactive affiliation". A 500 or network
+        // failure must not lock everyone out: let it through and each page shows its own error.
         if (err?.status === 403) {
           setRegistro({ ok: false, mensaje: err.message });
         } else {

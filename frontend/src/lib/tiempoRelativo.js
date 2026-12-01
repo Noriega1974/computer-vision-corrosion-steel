@@ -1,7 +1,7 @@
-// Tiempo relativo en español con singular/plural correcto: "hace 1 día",
-// "hace 2 días", "hace 1 mes", "hace 3 meses", "hace 1 año".
-// `vacio`: texto si no hay fecha. `formatFecha`: si se da, a partir de 30 días
-// se muestra la fecha absoluta en lugar de meses/años. `ahora`: para pruebas.
+// Spanish relative time with correct singular/plural: "hace 1 día", "hace 2 días",
+// "hace 1 mes", "hace 3 meses", "hace 1 año". `vacio`: text when there is no date.
+// `formatFecha`: if given, from 30 days on the absolute date shows instead of
+// months/years. `ahora`: for tests.
 export function tiempoRelativo(timestamp, { vacio = '', formatFecha, ahora = Date.now() } = {}) {
   if (!timestamp) return vacio;
   const diff = Math.max(0, ahora - new Date(timestamp).getTime());

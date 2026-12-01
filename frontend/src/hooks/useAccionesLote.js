@@ -3,10 +3,10 @@ import { apiPost } from '../lib/apiClient';
 import { useRefreshKey } from './RefreshKeyContext';
 
 // POST /mediciones/lote/eliminar, /mover y /renombrar (api_mediciones).
-// El backend acepta hasta 100 por solicitud y responde 200 con resultado por
-// ítem: { ok: [id_medicion], error: [{ id_medicion, motivo }] }. Aquí se parte
-// la selección en tandas de 100 y se unen los resultados; si una tanda entera
-// falla (403, red) todas sus mediciones se marcan con error.
+// The backend accepts up to 100 per request and answers 200 with a per-item result:
+// { ok: [id_medicion], error: [{ id_medicion, motivo }] }. Here the selection is split
+// into batches of 100 and results are merged; if a whole batch fails (403, network)
+// all its measurements are marked as errors.
 const TANDA = 100;
 
 async function enTandas(ruta, items, extra) {
@@ -26,8 +26,8 @@ async function enTandas(ruta, items, extra) {
   return { ok, error };
 }
 
-// items: [{ id_punto, id_medicion }]. Tras cada acción invalida los datos de
-// todas las pantallas (RefreshKeyContext) para que reflejen el cambio.
+// items: [{ id_punto, id_medicion }]. After each action it invalidates every screen's
+// data (RefreshKeyContext) so they reflect the change.
 export function useAccionesLote() {
   const { invalidate } = useRefreshKey();
   const [procesando, setProcesando] = useState(false);

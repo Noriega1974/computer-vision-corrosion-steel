@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
-"""
-pf-corrosion — Auditoría de integridad y detección de objetos/registros huérfanos.
+"""Integrity audit that detects orphan objects and records.
 
-100 % SOLO LECTURA: nunca ejecuta escrituras ni borrados en DynamoDB, S3 ni Cognito.
-Cruza el estado entre:
-  - Tablas DynamoDB: empresas, bloques, puntos-mediciones, usuarios
-  - Bucket S3 de imágenes/resultados/logos/portadas
-  - Cognito User Pool
+100 % READ-ONLY: never writes or deletes in DynamoDB, S3 or Cognito. Cross-checks the DynamoDB tables
+(empresas, bloques, points-measurements, usuarios), the images/results/logos/covers S3 bucket and the
+Cognito User Pool.
 
-Códigos de salida: 0 = sin hallazgos accionables, 2 = hay hallazgos, 1 = error.
-Los estados intencionales (empresas desactivadas, filas METADATA de legado) se
-reportan como informativos y no cuentan como hallazgo.
+Exit codes: 0 = no actionable findings, 2 = findings, 1 = error. Intentional states (deactivated
+companies, legacy METADATA rows) are reported as informational and are not findings.
 
-Uso (el objetivo es siempre explícito; se verifica la cuenta AWS antes de leer):
-  python scripts/detectar_huerfanos.py --profile <perfil> --expected-account <id12> \
-      --bucket <bucket> --user-pool-id <pool> [--region us-east-1] [--json]
-  (--skip-s3 / --skip-cognito reemplazan a --bucket / --user-pool-id y lo avisan.)
+Usage (the target is always explicit; the AWS account is verified before reading):
+    python scripts/detectar_huerfanos.py --profile <profile> --expected-account <id12> \\
+        --bucket <bucket> --user-pool-id <pool> [--region us-east-1] [--json]
+(--skip-s3 / --skip-cognito replace --bucket / --user-pool-id and say so.)
 """
 from __future__ import annotations
 
@@ -34,15 +30,14 @@ DEFAULT_CONFIG = {
     "tabla_bloques": os.environ.get("TABLA_BLOQUES", "pf-corrosion-bloques"),
     "tabla_mediciones": os.environ.get("TABLA_MEDICIONES", "pf-corrosion-puntos-mediciones"),
     "tabla_usuarios": os.environ.get("TABLA_USUARIOS", "pf-corrosion-usuarios"),
-    # Bucket y user pool NO salen del entorno: deben pasarse explícitos (o
-    # saltarse con --skip-s3 / --skip-cognito) para no auditar a medias en silencio.
+    # Bucket and user pool do NOT come from the environment: they must be explicit (or skipped with
+    # --skip-s3 / --skip-cognito) so a partial audit is never silent.
     "bucket_name": "",
     "user_pool_id": "",
 }
 
-# Solo los campos que la auditoría usa (alias por si alguno es palabra reservada).
-# `activa` es la ortografía vigente; `activo` es la de registros legados, por eso
-# se aceptan ambas al decidir si una empresa está desactivada.
+# Only the fields the audit uses (aliased in case one is a reserved word). `activa` is the current
+# spelling; `activo` is the legacy one, so both are accepted when deciding if a company is deactivated.
 CAMPOS_EMPRESAS = ("id_empresa", "activa", "activo", "logo_key")
 CAMPOS_BLOQUES = ("id_bloque", "empresa_id", "nombre", "portada_key")
 CAMPOS_MEDICIONES = (
@@ -59,9 +54,9 @@ PREFIJO_IDEM = "IDEM#"
 
 
 def idem_huerfanas(items_pm: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Filas de idempotencia `IDEM#<imagen_key>` ya cerradas ('listo') cuya
-    `id_medicion` no corresponde a ninguna medición existente. Las filas
-    'procesando' se ignoran: pueden ser una solicitud en curso."""
+    """Closed ("listo") idempotency rows `IDEM#<imagen_key>` whose `id_medicion` matches no existing
+    measurement. "procesando" rows are ignored: they may be a request in flight.
+    """
     existentes = {
         str(it.get("id_medicion", ""))
         for it in items_pm
@@ -80,9 +75,7 @@ def idem_huerfanas(items_pm: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def marcador_huerfano(key: str, ids_empresas: set[str], ids_bloques: set[str]) -> bool | None:
-    """Clasifica un marcador de carpeta vacío. None = no es un marcador de
-    `empresas/{e}/` ni `empresas/{e}/{b}/`; True = su zona o punto ya no existe;
-    False = pertenece a una entidad viva (informativo)."""
+    """Classify an empty folder marker. None = not an `empresas/{e}/` or `empresas/{e}/{b}/` marker; True = its zone or point no longer exists; False = belongs to a live entity (informational)."""
     if not key.endswith("/") or not key.startswith("empresas/"):
         return None
     partes = key.rstrip("/").split("/")
@@ -157,7 +150,7 @@ def auditar_huerfanos(
     config: dict[str, str] | None = None,
     ahora: datetime | None = None,
 ) -> dict[str, Any]:
-    """Ejecuta la auditoría de solo lectura y devuelve un diccionario estructurado."""
+    """Run the read-only audit and return a structured dict."""
     cfg = {**DEFAULT_CONFIG, **(config or {})}
     ahora_utc = ahora or datetime.now(timezone.utc)
 
@@ -174,7 +167,7 @@ def auditar_huerfanos(
     empresas_por_id = {e["id_empresa"]: e for e in empresas if "id_empresa" in e}
     bloques_por_id = {b["id_bloque"]: b for b in bloques if "id_bloque" in b}
 
-    # 1. Bloques sin empresa o en empresa inactiva
+    # 1. Blocks without a company or in an inactive company
     bloques_sin_empresa = []
     bloques_empresa_inactiva = []
     for b in bloques:
@@ -195,7 +188,7 @@ def auditar_huerfanos(
                     "empresa_id": emp_id,
                 })
 
-    # 2. Mediciones huérfanas, discordantes o filas METADATA de legado
+    # 2. Orphan or mismatched measurements, or legacy METADATA rows
     mediciones_sin_bloque = []
     mediciones_empresa_discordante = []
     items_metadata_legado = []
@@ -232,7 +225,7 @@ def auditar_huerfanos(
                     "empresa_bloque": emp_blq,
                 })
 
-    # 3. Usuarios sin empresa válida o estado discordante con Cognito / expiración
+    # 3. Users without a valid company, or state mismatching Cognito / expiry
     usuarios_sin_empresa = []
     usuarios_ddb_sin_cognito = []
     usuarios_estado_discordante = []
@@ -271,7 +264,7 @@ def auditar_huerfanos(
                     "empresa_id": emp_id,
                 })
 
-        # Verificar vencimiento (`vence_en`) de colaborador activo
+        # Check the expiry (`vence_en`) of an active collaborator
         activo_ddb = u.get("activo", True) is not False
         vence_en = u.get("vence_en")
         if es_colab and activo_ddb and vence_en not in (None, ""):
@@ -337,7 +330,7 @@ def auditar_huerfanos(
                 "enabled": bool(cu.get("Enabled", True)),
             })
 
-    # 4. S3: referencias desde DynamoDB vs objetos reales en el bucket
+    # 4. S3: DynamoDB references vs actual objects in the bucket
     claves_referenciadas: dict[str, str] = {}
     for e in empresas:
         lk = e.get("logo_key")
@@ -392,8 +385,7 @@ def auditar_huerfanos(
 
     idem_huerfanas_lista = idem_huerfanas(items_pm)
 
-    # Informativos: estados intencionales (empresa desactivada = borrado lógico,
-    # filas METADATA de legado). No son hallazgos accionables.
+    # Informational: intentional states (deactivated company = soft delete, legacy METADATA rows). Not actionable findings.
     total_informativos = len(bloques_empresa_inactiva) + len(items_metadata_legado)
     total_hallazgos = (
         len(bloques_sin_empresa)
@@ -474,7 +466,7 @@ def formatear_reporte_humano(reporte: dict[str, Any]) -> str:
 
 
 def _verificar_cuenta(session, esperada: str) -> str:
-    """Consulta sts:GetCallerIdentity (solo lectura) y aborta si la cuenta no es la esperada."""
+    """Call sts:GetCallerIdentity (read-only) and abort if the account is not the expected one."""
     cuenta = str(session.client("sts").get_caller_identity()["Account"])
     print(f"Cuenta AWS: {cuenta}", file=sys.stderr)
     if cuenta != esperada:
@@ -497,7 +489,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args = parser.parse_args(argv)
     except SystemExit as e:
-        return 0 if e.code in (0, None) else 1  # uso incorrecto = error (1), no hallazgos (2)
+        return 0 if e.code in (0, None) else 1  # wrong usage = error (1), not findings (2)
 
     if not args.bucket and not args.skip_s3:
         print("ERROR: indica --bucket <nombre> o --skip-s3 explícitamente.", file=sys.stderr)
@@ -526,7 +518,7 @@ def main(argv: list[str] | None = None) -> int:
         cog = None if args.skip_cognito else session.client("cognito-idp", region_name=cfg["region"])
 
         reporte = auditar_huerfanos(ddb, s3, cog, cfg)
-    except Exception as e:  # noqa: BLE001 - cualquier fallo es exit 1
+    except Exception as e:  # noqa: BLE001 - any failure is exit 1
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
 

@@ -2,15 +2,14 @@ import { useState, useEffect, useCallback } from 'react';
 import { apiGet } from '../lib/apiClient';
 import { useRefreshKey } from './RefreshKeyContext';
 
-// Indicadores globales calculados por el servidor (GET /indicadores). Solo
-// super_admin puede acotar por empresa (`empresaId`); para el resto el
-// backend ignora el parámetro. Mantiene los datos previos mientras recarga del
-// MISMO alcance; al cambiar de empresa los descarta (nunca mostrar los de otra).
+// Global indicators computed by the server (GET /indicadores). Only super_admin can
+// scope by company (`empresaId`); the backend ignores it for others. Keeps previous data
+// while reloading the SAME scope; on company change it discards them (never show another's).
 export function useIndicadores(empresaId = null) {
   const { key: globalKey } = useRefreshKey();
   const [localKey, setLocalKey] = useState(0);
-  // Los datos llevan el alcance con el que se pidieron: si no coincide con el
-  // actual (cambio de empresa) se tratan como ausentes desde el primer render.
+  // Data carries the scope it was requested with: if it differs from the current one
+  // (company change) it is treated as absent from the first render.
   const [guardado, setGuardado] = useState({ empresaId, datos: null });
   const [loading, setLoading] = useState(true);
   const [errorGuardado, setErrorGuardado] = useState({ empresaId, mensaje: null });
@@ -31,7 +30,7 @@ export function useIndicadores(empresaId = null) {
       })
       .catch((err) => {
         if (cancelled) return;
-        // Un fallo no deja a la vista datos de otro alcance.
+        // A failure never leaves another scope's data visible.
         setGuardado((g) => (g.empresaId === empresaId ? g : { empresaId, datos: null }));
         setErrorGuardado({ empresaId, mensaje: err.message || 'No se pudo cargar' });
         setLoading(false);

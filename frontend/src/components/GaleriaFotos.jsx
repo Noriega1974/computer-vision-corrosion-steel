@@ -33,9 +33,9 @@ const COMPARADORES = {
   menor: (a, b) => pct(a) - pct(b),
 };
 
-// Roles que pueden eliminar y mover fotos (cliente solo mira).
+// Roles that can delete and move photos (cliente is read-only).
 const ROLES_GESTION = ['super_admin', 'admin', 'tecnico'];
-// La partition key de la medición; si el ítem no la trae, el bloque al que pertenece.
+// Measurement partition key; if the item lacks it, the bloque it belongs to.
 const idPuntoDe = (m) => m.id_punto || m.bloque_id;
 
 const controlStyle = {
@@ -50,34 +50,33 @@ const etiquetaStyle = {
   fontFamily: 'var(--font-data)', letterSpacing: '0.08em',
 };
 
-// Rejilla de fotos con filtros de nivel y fechas y orden. Se usa tanto en la
-// página de un punto como en los resultados de búsqueda.
-//  - mediciones: las fotos a mostrar (ya acotadas por punto o por búsqueda).
-//  - contexto: función opcional (medicion) => "Empresa · Punto" para el subtítulo.
-//  - volverA: ruta (con query) a la que regresa la ficha de una medición.
-//  - puntoActual: id del punto que se está viendo (se excluye como destino de "Mover").
-//  - toolbarTarget: nodo DOM opcional en la fila del buscador para alinear
-//    conteo, orden y botón "Seleccionar" en una sola barra.
-//  - onSeleccionChange: avisa a la página cuando entra/sale del modo selección.
-//  - listaIncompleta: el punto llegó al tope de fotos que devuelve la API, así que
-//    no se puede saber qué contiene un lote completo: se bloquean las acciones de lote.
+// Photo grid with level and date filters and ordering; used on a point's page and in search results.
+//  - mediciones: photos to show (already scoped by point or search).
+//  - contexto: optional (medicion) => "Empresa · Punto" subtitle function.
+//  - volverA: route (with query) the measurement detail returns to.
+//  - puntoActual: id of the point being viewed (excluded as a "Mover" target).
+//  - toolbarTarget: optional DOM node in the search row to align count, order and
+//    the "Seleccionar" button in one bar.
+//  - onSeleccionChange: tells the page when selection mode starts/ends.
+//  - listaIncompleta: the point hit the API's photo cap, so a full batch's contents
+//    are unknown and batch actions are blocked.
 export default function GaleriaFotos({
   mediciones, contexto, volverA, puntoActual, toolbarTarget, onSeleccionChange, listaIncompleta = false,
 }) {
   const location = useLocation();
   const { user } = useAuth();
   const puedeGestionar = ROLES_GESTION.some(r => user?.groups?.includes(r));
-  // El técnico solo mueve y elimina lo que él tomó (regla del backend): las demás fotos no se pueden marcar.
+  // A tecnico only moves and deletes their own photos (backend rule); others cannot be selected.
   const gestionable = (m) => Boolean(idPuntoDe(m)) && puedeGestionarMedicion(user?.groups, user?.sub, m);
   const { eliminar, mover, renombrar, procesando } = useAccionesLote();
   const [seleccionando, setSeleccionando] = useState(false);
   const [marcadas, setMarcadas] = useState(() => new Set());
   const [dialogo, setDialogo] = useState(null); // 'mover' | 'eliminar' | 'renombrar'
-  // Las acciones de lote actúan sobre TODO el lote, no solo sobre lo que dejan ver los filtros.
+  // Batch actions apply to the WHOLE batch, not just what the filters show.
   const [seleccionLoteCompleto, setSeleccionLoteCompleto] = useState(false);
   const [resumen, setResumen] = useState(null); // { texto, errores: [...] }
-  // Al volver desde la ficha de una medición, los filtros llegan por el state
-  // de navegación (ver handleBack en MedicionDetailPage). Se leen una sola vez.
+  // Coming back from a measurement detail, filters arrive via navigation state
+  // (see handleBack in MedicionDetailPage); read once.
   const [restored] = useState(() => location.state ?? {});
   const [nivelFilter, setNivelFilter] = useState(restored.nivelFilter ?? 'all');
   const [fechaInicio, setFechaInicio] = useState(restored.fechaInicio ?? '');
@@ -157,16 +156,15 @@ export default function GaleriaFotos({
     filters: { nivelFilter, fechaInicio, fechaFin, orden, loteAbiertoId }, volver: volverA,
   }), [nivelFilter, fechaInicio, fechaFin, orden, loteAbiertoId, volverA]);
 
-  // Lote abierto con TODAS sus fotos, sin filtros de nivel/fechas (solo datos del punto).
+  // Open batch with ALL its photos, ignoring level/date filters (point data only).
   const loteCompleto = loteAbierto ? medicionesDeLote(mediciones, loteAbierto.id) : [];
   const accionesLoteBloqueadas = listaIncompleta;
   const tituloAccionLote = accionesLoteBloqueadas
     ? 'Este punto tiene más fotos de las que se pueden cargar a la vez, así que no se puede garantizar el lote completo.'
     : undefined;
 
-  // Por defecto solo cuentan las marcadas que siguen visibles tras los filtros:
-  // nunca las fotos escondidas dentro de una carpeta de lote que no está abierta.
-  // Con una acción de lote, el universo es el lote entero aunque los filtros oculten parte.
+  // By default only marked photos still visible after filters count, never photos
+  // hidden inside a closed batch folder. A batch action covers the whole batch.
   const universo = seleccionLoteCompleto && loteAbierto ? loteCompleto : visibles;
   const elegibles = universo.filter(gestionable);
   const elegidas = elegibles.filter(m => marcadas.has(m.id_medicion));
@@ -194,7 +192,7 @@ export default function GaleriaFotos({
     elegidas.length === elegibles.length ? new Set() : new Set(elegibles.map(m => m.id_medicion)),
   );
 
-  // Escape cierra el diálogo abierto o, si no hay, sale del modo selección.
+  // Escape closes the open dialog or, if none, leaves selection mode.
   useEffect(() => {
     if (!seleccionando) return undefined;
     const alTecla = (e) => {
@@ -220,7 +218,7 @@ export default function GaleriaFotos({
     salirDeSeleccion();
   }
 
-  // Renombrar el lote abierto: el nuevo nombre se escribe en cada foto del lote.
+  // Rename the open batch: the new name is written to every photo in it.
   async function ejecutarRenombrar(nombre) {
     const { ok, error } = await renombrar(elegidas.map(m => ({ id_punto: idPuntoDe(m), id_medicion: m.id_medicion })), nombre);
     const total = ok.length;

@@ -16,9 +16,7 @@ import { useEmpresas } from '../hooks/useEmpresas';
 import { useAuth } from '../auth/AuthContext';
 
 
-// ================================================================
-// LEAFLET
-// ================================================================
+// ── LEAFLET ──
 
 function useLeaflet() {
 
@@ -50,9 +48,7 @@ function useLeaflet() {
 }
 
 
-// ================================================================
-// DASHBOARD
-// ================================================================
+// ── DASHBOARD ──
 
 export default function DashboardPage() {
   const [selectedPunto, setSelectedPunto] = useState(null);
@@ -63,12 +59,11 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const esSuperAdmin = user?.groups?.includes('super_admin');
   const { empresas } = useEmpresas(esSuperAdmin);
-  // /upload es solo para super_admin, admin y tecnico (RoleRoute): el cliente no ve el acceso.
+  // /upload is for super_admin, admin and tecnico only (RoleRoute): cliente does not see the link.
   const puedeSubir = ['super_admin', 'admin', 'tecnico'].some(r => user?.groups?.includes(r));
 
-  // "puntos" aquí son bloques (el "Punto" viejo fue absorbido por "Bloque",
-  // ver hooks/useBloques.js) -- se mantiene el nombre de variable para no
-  // tocar el resto del layout de este componente.
+  // "puntos" here are bloques (see hooks/useBloques.js); the variable name is kept
+  // to leave the rest of this component's layout untouched.
   const {
     bloques: puntos,
     loading: loadingPuntos,
@@ -76,8 +71,8 @@ export default function DashboardPage() {
     refetch: refetchPuntos
   } = useBloques();
 
-  // "Ver punto en dashboard" (MedicionDetailPage) navega a /dashboard?punto=X
-  // -- nadie leía ese parámetro. Selecciona el punto apenas carga la lista.
+  // "Ver punto en dashboard" (MedicionDetailPage) navigates to /dashboard?punto=X;
+  // select that point as soon as the list loads.
   // Applied once: a later refetch must not undo what the user picked since.
   const [searchParams] = useSearchParams();
   // Remembers which ?punto= value was already applied, so a refetch never undoes the
@@ -128,9 +123,7 @@ export default function DashboardPage() {
       }}
     >
 
-      {/* ==========================================================
-          DASHBOARD CONTENT
-          ========================================================== */}
+      {/* ── DASHBOARD CONTENT ── */}
 
       <div
         style={{
@@ -142,12 +135,10 @@ export default function DashboardPage() {
       >
         <BarraProgresoSubida enlaceNuevaMedicion />
 
-        {/* ========================================================
-            KPI SECTION
-            ======================================================== */}
+        {/* ── KPI SECTION ── */}
 
         <section className="dashboard-kpi" aria-labelledby="titulo-indicadores">
-          {/* Título de la sección y acción alineados; las dos tarjetas de abajo son el único nivel de superficie. */}
+          {/* Section title and action aligned; the two cards below are the only surface level. */}
           <div className="dashboard-kpi__cabecera">
             <h2 id="titulo-indicadores" className="dashboard-section-title">
               Indicadores globales
@@ -173,11 +164,8 @@ export default function DashboardPage() {
 
 
 
-        {/* ========================================================
-            ZONAS/PUNTOS + MAPA + DETALLE
-            Con 3 columnas tienen la misma altura exacta (480px); por debajo de 1280px ver index.css
-            con scroll interno independiente.
-            ======================================================== */}
+        {/* ZONES/POINTS + MAP + DETAIL: with 3 columns they share the exact same height
+            (480px) with independent internal scroll; below 1280px see index.css. */}
 
         <div
           className="main-grid"
@@ -188,9 +176,7 @@ export default function DashboardPage() {
             height: 'clamp(540px, 66vh, 820px)',
           }}
         >
-          {/* ======================================================
-              ZONAS Y PUNTOS (DESPLEGABLE JERÁRQUICO)
-              ====================================================== */}
+          {/* ── ZONES AND POINTS (HIERARCHICAL DROPDOWN) ── */}
           <section
             className="dashboard-section section-plants"
             style={{
@@ -218,9 +204,7 @@ export default function DashboardPage() {
             </div>
           </section>
 
-          {/* ======================================================
-              MAPA DE UBICACIONES
-              ====================================================== */}
+          {/* ── LOCATIONS MAP ── */}
           <section
             className="dashboard-section section-map"
             style={{
@@ -282,9 +266,7 @@ export default function DashboardPage() {
             </div>
           </section>
 
-          {/* ======================================================
-              DETALLE DE UBICACIÓN
-              ====================================================== */}
+          {/* ── LOCATION DETAIL ── */}
           <section
             ref={detalleRef}
             className={`dashboard-section section-detail${selectedPunto ? '' : ' section-detail--vacio'}`}
@@ -317,9 +299,7 @@ export default function DashboardPage() {
           </section>
         </div>
 
-        {/* ========================================================
-            LÍNEA DE TIEMPO DE MEDICIONES
-            ======================================================== */}
+        {/* ── MEASUREMENTS TIMELINE ── */}
         <section
           className="dashboard-section section-timeline"
           style={{
@@ -374,9 +354,7 @@ export default function DashboardPage() {
 
 
 
-        {/* ========================================================
-            FOOTER
-            ======================================================== */}
+        {/* ── FOOTER ── */}
 
         <footer
           style={{

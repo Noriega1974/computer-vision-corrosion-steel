@@ -5,12 +5,12 @@ import { useRefreshKey } from './RefreshKeyContext';
 const SIN_ENCONTRAR = 'No encontramos esta medición. Puede que se haya eliminado.';
 
 /**
- * Devuelve una medición individual con todos sus campos (máscaras incluidas).
+ * Returns a single measurement with all its fields (masks included).
  *
- * Con `idPunto` (los enlaces de la galería lo llevan en `?punto=`) la pide a
- * GET /mediciones/{id_punto}?id_medicion=..., que halla fotos de cualquier
- * antigüedad. Sin él, o si esa consulta falla o no la halla, la busca entre las
- * 100 más recientes (comportamiento anterior; enlaces viejos o guardados).
+ * With `idPunto` (gallery links carry it in `?punto=`) it is requested from
+ * GET /mediciones/{id_punto}?id_medicion=..., which finds photos of any age.
+ * Without it, or if that query fails or finds nothing, it is searched among the
+ * 100 most recent (older or saved links).
  */
 export function useMedicion(idMedicion, idPunto) {
   const { key: globalKey } = useRefreshKey();
@@ -19,7 +19,7 @@ export function useMedicion(idMedicion, idPunto) {
 
   useEffect(() => {
     let cancelled = false;
-    // Stale-while-revalidate solo para la misma medición.
+    // Stale-while-revalidate only for the same measurement.
     setEstado(e => (e.medicion?.id_medicion === idMedicion ? e : { medicion: null, loading: true, error: null, noEncontrada: false }));
 
     async function cargar() {
@@ -32,7 +32,7 @@ export function useMedicion(idMedicion, idPunto) {
             `/mediciones/${encodeURIComponent(idPunto)}?id_medicion=${encodeURIComponent(idMedicion)}`
           );
           medicion = data?.mediciones?.find(m => m.id_medicion === idMedicion) ?? null;
-        } catch { /* se intenta con las recientes */ }
+        } catch { /* fall back to the recent ones */ }
       }
       if (!medicion) {
         try {
@@ -50,7 +50,7 @@ export function useMedicion(idMedicion, idPunto) {
   }, [idMedicion, idPunto, globalKey, localKey]);
 
   const refetch = useCallback(() => setLocalKey(k => k + 1), []);
-  // Reemplaza la medición mostrada por una ya traída (p. ej. tras reanalizar),
+  // Replaces the shown measurement with one already fetched (e.g. after re-analysis).
   // sin otra consulta.
   const reemplazar = useCallback(m => setEstado(e => ({ ...e, medicion: m })), []);
   return { ...estado, refetch, reemplazar };

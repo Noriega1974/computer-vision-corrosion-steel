@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
-"""
-Corre handler.lambda_handler EN LOCAL sobre fotos reales, con S3 y DynamoDB en
-memoria (tests/unit/fakes.py). No hace ninguna llamada a AWS: las credenciales
-son falsas, los archivos de configuración de AWS se anulan y el cliente S3
-del handler se reemplaza por un doble que "baja" el modelo de un archivo local
-(imita el flujo de arranque en frío: descarga a una caché y sesión ONNX).
+"""Run handler.lambda_handler LOCALLY on real photos, with in-memory S3 and DynamoDB
+(tests/unit/fakes.py). No AWS calls: credentials are fake, AWS config files are nulled and the
+handler's S3 client is replaced by a double that "downloads" the model from a local file (mimicking
+the cold start: download to a cache, then ONNX session).
 
-Uso (entorno con onnxruntime, Pillow, numpy y boto3; idealmente python 3.11 y
-las versiones de la capa para que los tiempos se parezcan a la Lambda):
-
+Usage (environment with onnxruntime, Pillow, numpy and boto3; ideally Python 3.11 and the layer
+versions so timings resemble the Lambda):
     python scripts/run_local_handler.py --yolo-onnx yolo_final_ep80_1024.onnx \\
-        --unet-onnx unet_final_1024.onnx --models yolo unet --threads 2 --repeat 3 fotos/*.jpg
+        --unet-onnx unet_final_1024.onnx --models yolo unet --threads 2 --repeat 3 photos/*.jpg
 
-Imprime una fila por foto y modelo: tiempo total del handler, de la
-inferencia (log TIEMPOS_INFERENCIA), área, nº de regiones, vértices y tamaño
-estimado del ítem de DynamoDB. Los tiempos son de ESTA máquina, no de AWS.
+Prints one row per photo and model: handler total time, inference time (TIEMPOS_INFERENCIA log),
+area, region count, vertices and estimated DynamoDB item size. Times are from THIS machine, not AWS.
 """
 import argparse
 import base64

@@ -7,8 +7,7 @@ const botonBase = {
   fontFamily: 'var(--font-ui)', fontWeight: 600, fontSize: 'var(--text-xs)',
 };
 
-// Barra fija al pie del área de fotos en modo selección. Se acomoda en varias
-// líneas en pantallas angostas (flex-wrap).
+// Bar fixed at the foot of the photo area in selection mode; wraps onto several lines on narrow screens (flex-wrap).
 export default function BarraSeleccion({
   cantidad, total, onSeleccionarTodo, onMover, onEliminar, onCancelar, deshabilitado,
 }) {

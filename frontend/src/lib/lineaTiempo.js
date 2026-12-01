@@ -1,4 +1,4 @@
-// Filtrado y agrupación cronológica de mediciones para la línea de tiempo del panel.
+// Filtering and chronological grouping of measurements for the dashboard timeline.
 
 import { diaColombiaISO, enRangoDiasColombia, hoyColombiaISO, desplazarDiasISO, formatearFechaAmigable, esFechaISOValida } from './fechas.js';
 import { NIVELES, COLORES_NIVEL, COLOR_NIVEL_DESCONOCIDO, nivelLabel } from './statusUtils.js';
@@ -7,12 +7,11 @@ import { normalizar, plural } from './textUtils.js';
 export const ANIO_MINIMO_LINEA_TIEMPO = 2026;
 export const COLOR_DIA_SIN_FOTOS = '#94a3b8';
 
-// La barra anual usa la misma paleta que el resto de la app (statusUtils).
+// The yearly bar uses the same palette as the rest of the app (statusUtils).
 export const COLORES_BARRA_ANUAL = COLORES_NIVEL;
 export const colorNivelBarra = (nivel) => COLORES_NIVEL[nivel] ?? COLOR_NIVEL_DESCONOCIDO;
 
-// Parte mínima de la altura de un día que ocupa cada nivel presente, para que una
-// foto severa entre cientos no desaparezca.
+// Minimum share of a day's height for each level present, so one severe photo among hundreds does not vanish.
 export const PROPORCION_MINIMA_NIVEL = 0.12;
 
 export const MESES_BARRA_ANUAL = [
@@ -45,8 +44,8 @@ export function autorDeMedicion(m) {
   );
 }
 
-// Filtra la lista de mediciones por empresa, punto (bloque), nivel ISO, rango
-// de días colombianos (mismo día que usa el servidor) y texto libre.
+// Filters measurements by company, point (bloque), ISO level, Colombian-day range
+// (the server's day) and free text.
 export function filtrarMedicionesLineaTiempo(
   mediciones = [],
   {
@@ -81,10 +80,9 @@ export function filtrarMedicionesLineaTiempo(
 
 export const SIN_FECHA = 'sin-fecha';
 
-// Ordena de más reciente a más antigua y agrupa por día colombiano. Devuelve
-// [[fechaISO, mediciones[]], ...] con los días en orden de aparición (los
-// días más recientes primero). `claveDe(m)` permite otra clave de día; una
-// clave vacía cae en 'sin-fecha'.
+// Sorts newest first and groups by Colombian day. Returns [[fechaISO, mediciones[]], ...]
+// with the most recent days first. `claveDe(m)` allows another day key; an empty key
+// falls into 'sin-fecha'.
 export function agruparPorDia(mediciones = [], claveDe = (m) => diaColombiaISO(m?.timestamp)) {
   const ordenadas = [...(mediciones ?? [])].sort((a, b) => tiempoMs(b) - tiempoMs(a));
   const dias = new Map();
@@ -97,8 +95,8 @@ export function agruparPorDia(mediciones = [], claveDe = (m) => diaColombiaISO(m
   return Array.from(dias.entries());
 }
 
-// Agrupa por día colombiano y dentro de cada día colapsa las mediciones que
-// comparten `lote_id` en un único evento de lote.
+// Groups by Colombian day and, within each day, collapses measurements sharing
+// `lote_id` into a single batch event.
 export function agruparEventosPorDia(mediciones = [], { ahora = new Date() } = {}) {
   const diasMap = new Map();
 
@@ -192,8 +190,7 @@ export function etiquetarDiaLineaTiempo(fechaISO, ahora = new Date()) {
 const pad2 = (n) => String(n).padStart(2, '0');
 const round2 = (n) => Math.round(n * 100) / 100;
 
-// Devuelve la lista de años seleccionables en la barra anual de la línea de
-// tiempo: desde 2026 hasta el año calendario actual (nunca años futuros).
+// Selectable years for the yearly bar: from 2026 to the current calendar year (never future years).
 export function aniosDisponiblesLineaTiempo(mediciones = [], fechaReferencia = new Date()) {
   const ref =
     fechaReferencia instanceof Date && !Number.isNaN(fechaReferencia.getTime())
@@ -204,14 +201,14 @@ export function aniosDisponiblesLineaTiempo(mediciones = [], fechaReferencia = n
   for (let y = ANIO_MINIMO_LINEA_TIEMPO; y <= anioActual; y += 1) {
     anios.push(y);
   }
-  // Mantiene la firma compatible con `mediciones` sin exponer años futuros ni previos a 2026.
+  // Keeps the signature compatible with `mediciones` without exposing future or pre-2026 years.
   void mediciones;
   return anios;
 }
 
-// Reparte la altura de un día entre los niveles presentes: proporcional a la
-// cantidad, pero ningún nivel presente baja de `minimo`. `cantidades` es [n0..n3];
-// devuelve las partes (suman 1; 0 para los niveles ausentes).
+// Splits a day's height among the levels present: proportional to the count, but no
+// present level goes below `minimo`. `cantidades` is [n0..n3]; returns the shares
+// (sum 1; 0 for absent levels).
 export function repartoVisible(cantidades, minimo = PROPORCION_MINIMA_NIVEL) {
   const total = cantidades.reduce((a, c) => a + c, 0);
   const partes = cantidades.map(() => 0);
@@ -246,9 +243,8 @@ const nivelValido = (valor) => {
   return Number.isFinite(n) ? Math.min(3, Math.max(0, Math.trunc(n))) : null;
 };
 
-// Construye los 365 (o 366 en bisiesto) días del año `anio` del 1 de enero al
-// 31 de diciembre con el reparto proporcional por nivel ISO de corrosión,
-// a partir de una lista de mediciones. Las que no tienen nivel válido se omiten.
+// Builds the 365 (366 in leap years) days of `anio` with the proportional split by ISO
+// corrosion level from a list of measurements. Those without a valid level are skipped.
 export function construirBarraAnual(mediciones = [], anio = ANIO_MINIMO_LINEA_TIEMPO) {
   const anioNum = anioValido(anio);
   const conteosPorDia = new Map();
@@ -271,9 +267,9 @@ export function construirBarraAnual(mediciones = [], anio = ANIO_MINIMO_LINEA_TI
   return construirBarraDesdeConteos(conteosPorDia, anioNum);
 }
 
-// Igual, pero desde los agregados del servidor (GET /mediciones/resumen-diario):
-// `[{fecha, por_nivel:[n0..n3], ...}]` con el día local ya resuelto y sin el tope
-// de mediciones recientes. `nivel` ('all' | '0'..'3') deja solo ese nivel.
+// Same, from the server aggregates (GET /mediciones/resumen-diario):
+// `[{fecha, por_nivel:[n0..n3], ...}]` with the local day already resolved and no cap
+// on recent measurements. `nivel` ('all' | '0'..'3') keeps only that level.
 export function construirBarraAnualDesdeResumen(dias = [], anio = ANIO_MINIMO_LINEA_TIEMPO, { nivel = 'all' } = {}) {
   const anioNum = anioValido(anio);
   const filtro = nivel === 'all' || nivel === '' || nivel == null ? null : Number(nivel);
