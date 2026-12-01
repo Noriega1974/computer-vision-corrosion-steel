@@ -38,6 +38,23 @@ class CorriaApiStack(Stack):
             ),
         )
 
+        # Errors produced by API Gateway itself (401 from the Cognito authorizer on an expired session,
+        # 429 throttling, 504 after the 29 s integration timeout) never reach a Lambda, so they carry no
+        # CORS headers by default. The browser then hides the status and the app can only show a generic
+        # "cannot connect" message. These responses add the same headers the Lambdas send.
+        for tipo, nombre in (
+            (apigateway.ResponseType.DEFAULT_4_XX, "Default4xxCors"),
+            (apigateway.ResponseType.DEFAULT_5_XX, "Default5xxCors"),
+        ):
+            self.api.add_gateway_response(
+                nombre,
+                type=tipo,
+                response_headers={
+                    "Access-Control-Allow-Origin": "'*'",
+                    "Access-Control-Allow-Headers": "'Content-Type,Authorization'",
+                },
+            )
+
         authorizer = apigateway.CognitoUserPoolsAuthorizer(
             self,
             "CorriaCognitoAuthorizer",
