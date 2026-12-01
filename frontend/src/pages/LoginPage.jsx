@@ -5,6 +5,7 @@ import { useAuth, obtenerRutaInicial } from '../auth/AuthContext';
 import PasswordChecklist from '../components/PasswordChecklist';
 import { isPasswordValid } from '../lib/passwordPolicy';
 import { leerModoOscuro } from '../lib/tema';
+import { DEMO_EMAIL, DEMO_PASSWORD } from '../config/demo';
 import pixelrustLogo from '../assets/pixelrust-logo.png';
 
 const inputStyle = {
@@ -63,13 +64,22 @@ export default function LoginPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    const identifier = loginMode === 'username' && !email.includes('@')
+      ? `${email.trim().toLowerCase()}@corria.app`
+      : email.trim();
+    await iniciarSesion(identifier, password, loginMode);
+  }
+
+  // Same path as the form, with the public demo credentials.
+  async function handleVerDemo() {
+    await iniciarSesion(DEMO_EMAIL, DEMO_PASSWORD, 'email');
+  }
+
+  async function iniciarSesion(identifier, clave, modo) {
     setError('');
     setSubmitting(true);
     try {
-      const identifier = loginMode === 'username' && !email.includes('@')
-        ? `${email.trim().toLowerCase()}@corria.app`
-        : email.trim();
-      const result = await login(identifier, password, loginMode);
+      const result = await login(identifier, clave, modo);
       if (result?.needsNewPassword) {
         // Cognito requires a password change on first sign-in
         setStep('nueva-contrasena');
@@ -230,6 +240,29 @@ export default function LoginPage() {
             {error && <ErrorBanner message={error} />}
 
             <SubmitButton submitting={submitting} label="Ingresar" />
+
+            <button
+              type="button"
+              onClick={handleVerDemo}
+              disabled={submitting}
+              style={{
+                width: '100%',
+                marginTop: 'var(--space-3)',
+                padding: 'var(--space-3)',
+                background: 'transparent',
+                border: '1px solid var(--border)',
+                borderRadius: 8,
+                color: 'var(--text-secondary)',
+                fontFamily: 'var(--font-ui)',
+                fontWeight: 600,
+                fontSize: 14,
+                letterSpacing: '0.03em',
+                cursor: submitting ? 'not-allowed' : 'pointer',
+                opacity: submitting ? 0.5 : 1,
+              }}
+            >
+              Ver demo
+            </button>
           </form>
         )}
 
