@@ -89,14 +89,16 @@ export default function LoginPage() {
       if (result?.needsNewPassword) {
         // Cognito requires a password change on first sign-in
         setStep('nueva-contrasena');
+        setSubmitting(false);
       } else {
         const rutaPorDefecto = obtenerRutaInicial(result);
         const destino = (destinoGuardado && destinoGuardado !== '/') ? destinoGuardado : rutaPorDefecto;
+        // `submitting` stays true on success: resetting it would let the active-session
+        // <Navigate to="/"> above win over this navigation and skip the welcome page.
         navigate(destino, { replace: true });
       }
     } catch (err) {
       setError(err.message);
-    } finally {
       setSubmitting(false);
     }
   }
@@ -111,10 +113,10 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const userData = await confirmNewPassword(nuevaPw);
+      // Same as iniciarSesion: keep `submitting` so the active-session redirect does not override this.
       navigate(obtenerRutaInicial(userData, true), { replace: true });
     } catch (err) {
       setError(err.message);
-    } finally {
       setSubmitting(false);
     }
   }
