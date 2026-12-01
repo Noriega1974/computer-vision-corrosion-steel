@@ -1,22 +1,18 @@
-// Matemática del recortador de foto de perfil (AvatarCropper).
+// Math for the profile photo cropper (AvatarCropper).
 //
-// El visor tiene tamaño CONTENEDOR (256 px) y en el centro hay un marco guía
-// cuadrado con esquinas redondeadas de tamaño MARCO_RECORTE (224 px) y radio
-// RADIO_RECORTE (56 px = 25 %). Esa misma proporción (RATIO_RADIO_AVATAR) se usa
-// en todos los sitios donde se dibuja el avatar: Configuración (56 px -> 14),
-// barra lateral (35 px -> 9), visor ampliado ('25%') y la guía del recortador.
-//
-// Tanto `calcularEscalaBase` como `limitarOffsetRecorte` y `parametrosExportacion`
-// operan respecto a MARCO_RECORTE para que lo encuadrado dentro de la guía sea
-// 100 % idéntico a la imagen exportada de 320x320 px.
+// The viewer is CONTENEDOR (256 px) with a rounded square guide of MARCO_RECORTE
+// (224 px) and radius RADIO_RECORTE (56 px = 25 %). The same ratio
+// (RATIO_RADIO_AVATAR) is used wherever the avatar is drawn. Every function here
+// works relative to MARCO_RECORTE so what is framed in the guide is identical to
+// the exported 320x320 image.
 
 export const CONTENEDOR_VISOR = 256;
 export const MARCO_RECORTE = 224;
 
-// Única fuente de verdad de la forma del avatar: radio = 25 % del lado.
+// Single source of truth for the avatar shape: radius = 25 % of the side.
 export const RATIO_RADIO_AVATAR = 0.25;
 export const RADIO_AVATAR_PORCENTAJE = `${RATIO_RADIO_AVATAR * 100}%`;
-// Radio en px para un avatar de lado fijo (56 -> 14, 35 -> 9).
+// Radius in px for a fixed-size avatar (56 -> 14, 35 -> 9).
 export const radioAvatarPx = (lado) => Math.round(lado * RATIO_RADIO_AVATAR);
 
 export const RADIO_RECORTE = MARCO_RECORTE * RATIO_RADIO_AVATAR; // 56 px
@@ -29,20 +25,19 @@ const acotar = (val, min, max) => {
   return Object.is(res, -0) ? 0 : res;
 };
 
-// Escala base para que el lado más corto de la imagen cubra exactamente MARCO_RECORTE.
+// Base scale so the image's shorter side exactly covers MARCO_RECORTE.
 export function calcularEscalaBase(naturalWidth, naturalHeight, marco = MARCO_RECORTE) {
   if (!naturalWidth || !naturalHeight || naturalWidth <= 0 || naturalHeight <= 0) return 1;
   return Math.max(marco / naturalWidth, marco / naturalHeight);
 }
 
-// Acota el zoom al rango permitido [1, 4].
+// Clamps zoom to the allowed range [1, 4].
 export function acotarZoomAvatar(z) {
   const num = Number.isFinite(z) ? z : ZOOM_MIN_AVATAR;
   return acotar(num, ZOOM_MIN_AVATAR, ZOOM_MAX_AVATAR);
 }
 
-// Limita el desplazamiento (offset respecto al centro del visor) para que la
-// imagen nunca deje huecos vacíos dentro del marco de recorte.
+// Clamps the offset (from the viewer center) so the image never leaves gaps inside the crop frame.
 export function limitarOffsetRecorte(offset, escala, naturalWidth, naturalHeight, marco = MARCO_RECORTE) {
   if (!naturalWidth || !naturalHeight) return { x: 0, y: 0 };
   const w = naturalWidth * escala;
@@ -55,8 +50,7 @@ export function limitarOffsetRecorte(offset, escala, naturalWidth, naturalHeight
   };
 }
 
-// Aplica un factor de zoom manteniendo fijo el punto (cursorX, cursorY)
-// medido desde el centro del visor.
+// Applies a zoom factor keeping (cursorX, cursorY) fixed, measured from the viewer center.
 export function zoomAvatarEnPunto(
   { zoom, offset },
   factor,
@@ -79,8 +73,7 @@ export function zoomAvatarEnPunto(
   };
 }
 
-// Calcula la escala de exportación para mapear exactamente el contenido dentro
-// de MARCO_RECORTE al lienzo de SALIDA_AVATAR (320x320).
+// Export scale mapping the content inside MARCO_RECORTE onto the SALIDA_AVATAR canvas (320x320).
 export function escalaExportacionRecorte(marco = MARCO_RECORTE, salida = SALIDA_AVATAR) {
   return salida / marco;
 }

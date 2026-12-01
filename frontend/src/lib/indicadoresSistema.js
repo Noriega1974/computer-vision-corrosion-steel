@@ -1,13 +1,12 @@
-// Helpers puros para las tarjetas de "Estado general del sistema". Los
-// números los calcula el servidor (GET /indicadores); aquí solo se convierten
-// en texto y proporciones para pintarlos.
+// Pure helpers for the "Estado general del sistema" cards. The server computes the
+// numbers (GET /indicadores); here they only become text and proportions.
 
 import { nivelLabel } from './statusUtils.js';
 import { formatearFechaAmigable } from './fechas.js';
 
 export const VENTANA_DIAS = 30;
 
-// De severo a sin corrosión, para leer primero lo urgente.
+// From severe to no corrosion, so the urgent reads first.
 const ORDEN_LEYENDA = [3, 2, 1, 0];
 const NOMBRE_NIVEL = [
   { uno: 'sin corrosión', varios: 'sin corrosión' },
@@ -18,7 +17,7 @@ const NOMBRE_NIVEL = [
 
 const entero = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? Math.floor(Number(n)) : 0);
 
-// [{ nivel, cantidad, texto: "2 severos" }] solo de los niveles con puntos.
+// [{ nivel, cantidad, texto: "2 severos" }] for levels with points only.
 export function leyendaNiveles(porNivel = []) {
   return ORDEN_LEYENDA
     .map((nivel) => ({ nivel, cantidad: entero(porNivel[nivel]) }))
@@ -29,25 +28,25 @@ export function leyendaNiveles(porNivel = []) {
     }));
 }
 
-// Segmentos de la barra apilada (mismo orden que la leyenda) con su ancho en %.
+// Segments of the stacked bar (same order as the legend) with their width in %.
 export function segmentosBarra(porNivel = []) {
   const segmentos = leyendaNiveles(porNivel);
   const total = segmentos.reduce((suma, s) => suma + s.cantidad, 0);
   return segmentos.map((s) => ({ ...s, ancho: total ? (s.cantidad / total) * 100 : 0 }));
 }
 
-// "2 severos · 1 moderado · 3 leves · 2 sin corrosión" (para lectores de pantalla y tooltip).
+// "2 severos · 1 moderado · 3 leves · 2 sin corrosión" (screen readers and tooltip).
 export function resumenNiveles(porNivel = []) {
   return leyendaNiveles(porNivel).map((s) => s.texto).join(' · ');
 }
 
-// "N sin mediciones" / "1 sin mediciones" -> texto, o '' si no hay.
+// "N sin mediciones" / "1 sin mediciones" -> text, or '' if none.
 export function textoSinMediciones(n) {
   const c = entero(n);
   return c ? `${c} sin ${c === 1 ? 'medición' : 'mediciones'}` : '';
 }
 
-// 36.55 -> "36,6 % promedio"; sin dato -> ''.
+// 36.55 -> "36,6 % promedio"; no data -> ''.
 export function textoPromedio(pct) {
   const n = Number(pct);
   if (pct === null || pct === undefined || !Number.isFinite(n)) return '';
@@ -83,18 +82,18 @@ export function textoSubio(p, opciones) {
   return `${p?.nombre ?? 'Punto sin nombre'}: ${nivelLabel(p?.de)} → ${nivelLabel(p?.a)}${fecha ? ` (${fecha})` : ''}`;
 }
 
-// "3 nov" para la fecha de la última medición.
+// "3 nov" for the latest measurement date.
 export function fechaCorta(iso, opciones) {
   return iso ? formatearFechaAmigable(iso, { incluirDiaSemana: false, ...opciones }) : '';
 }
 
-// Sin puntos en el alcance no hay nada que resumir.
+// With no points in scope there is nothing to summarize.
 export function sinPuntos(datos) {
   return !datos || !(datos.total_puntos > 0);
 }
 
-// El servidor marca `parcial` (o `mediciones_30d_truncado`) cuando un tope de
-// paginación cortó el cálculo: las cifras pueden estar incompletas.
+// The server flags `parcial` (or `mediciones_30d_truncado`) when a pagination cap cut
+// the calculation: figures may be incomplete.
 export function esParcial(datos) {
   return Boolean(datos && (datos.parcial || datos.mediciones_30d_truncado));
 }

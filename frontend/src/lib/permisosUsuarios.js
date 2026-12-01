@@ -1,12 +1,11 @@
-// Quién puede editar, desactivar, reactivar o eliminar a otro usuario. Copia la
-// regla del backend (api_usuarios `_fuera_de_alcance`, además de que solo
-// admin y super_admin llegan a esas rutas):
-//   - super_admin: a cualquiera.
-//   - admin: solo técnicos y clientes de SU afiliación (nunca a otro admin ni a
-//     un super_admin; un admin sin afiliación no gestiona a nadie).
-//   - técnico y cliente: a nadie (el técnico solo puede dar de alta clientes).
+// Who can edit, deactivate, reactivate or delete another user. Copies the backend rule
+// (api_usuarios `_fuera_de_alcance`; only admin and super_admin reach those routes):
+//   - super_admin: anyone.
+//   - admin: only tecnicos and clientes of THEIR affiliation (never another admin or a
+//     super_admin; an admin without affiliation manages nobody).
+//   - tecnico and cliente: nobody (a tecnico can only create clientes).
 
-// Roles que un admin puede gestionar (mismo conjunto que CREATABLE_ROLES.admin).
+// Roles an admin can manage (same set as CREATABLE_ROLES.admin).
 const ROLES_DE_ADMIN = ['tecnico', 'cliente'];
 
 // actor: { rol, empresa_id }  objetivo: { rol, empresa_id }

@@ -297,10 +297,8 @@ export function debeActualizarProgreso(ultimoMs, ahoraMs, progreso, intervalo = 
   return ahoraMs - ultimoMs >= intervalo;
 }
 
-// Global data refresh: never during a run (it refetched the whole gallery every
-// ~10 s and made the page lag). One refresh when the run ends, whatever the outcome
-// (finished, stopped, with errors): any 'listo' or 'error' row may have stored a
-// measurement, so the gallery must not stay stale.
+// Global data refresh: never during a run, only once when it ends (any outcome),
+// since any 'listo' or 'error' row may have stored a measurement.
 export function debeRefrescarAlTerminar(estadosFinales) {
   return Array.from(estadosFinales ?? []).some((e) => e === 'listo' || e === 'error');
 }

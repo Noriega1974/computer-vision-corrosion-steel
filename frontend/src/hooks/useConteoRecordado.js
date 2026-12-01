@@ -16,24 +16,22 @@ function guardar(clave, n) {
   try {
     window.localStorage.setItem(PREFIJO + clave, String(n));
   } catch {
-    // Sin storage (modo privado, bloqueado): se usa el valor por defecto.
+    // No storage (private mode, blocked): use the default value.
   }
 }
 
 /**
- * Cantidad de esqueletos a mostrar mientras carga una lista.
- *
- * No se puede saber antes de la peticion, asi que se recuerda cuantos items
- * habia la ultima vez que cargo esta misma lista (`clave`). Primera visita:
- * `porDefecto`. Minimo 1 y tope de 12 para no pintar cientos de bloques.
+ * Number of skeletons to show while a list loads. It cannot be known before the
+ * request, so the count from the last load of this same list (`clave`) is remembered.
+ * First visit: `porDefecto`. Minimum 1, capped at 12 to avoid painting hundreds of blocks.
  */
 export function useConteoRecordado(clave, items, loading, porDefecto = 3) {
   const [guardado, setGuardado] = useState(() => leer(clave));
   const largo = Array.isArray(items) ? items.length : 0;
 
-  // Solo se guarda tras ver una carga completa de ESTA clave (loading true ->
-  // false). Asi no se guarda el conteo de la lista anterior al cambiar de
-  // zona/punto, ni un 0 de un render previo a que arranque la peticion.
+  // Saved only after seeing a complete load of THIS key (loading true -> false), so the
+  // previous list's count (on zone/point change) or a 0 from before the request starts
+  // is never stored.
   const vioCarga = useRef(false);
 
   // La clave puede cambiar (otra zona, otro punto): releer.

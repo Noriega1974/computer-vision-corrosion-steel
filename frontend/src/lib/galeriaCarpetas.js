@@ -1,15 +1,14 @@
-// Agrupación de la galería en carpetas (empresa -> punto -> lote) a partir de
-// la lista de mediciones y de los bloques activos. No hay endpoint de resumen,
-// así que los conteos salen de las mediciones cargadas (el backend entrega como
-// máximo las 1000 más recientes).
+// Gallery grouping into folders (company -> point -> batch) from the measurement list
+// and active bloques. There is no summary endpoint, so counts come from the loaded
+// measurements (the backend returns at most the 1000 most recent).
 
-// Clave de carpeta para mediciones sin punto o sin empresa asignada.
+// Folder key for measurements with no point or no company.
 export const SIN_ASIGNAR = '_sin';
 
 export const claveEmpresa = (m) => m.empresa_id || SIN_ASIGNAR;
 export const clavePunto = (m) => m.bloque_id || SIN_ASIGNAR;
 
-// Iniciales para el círculo de respaldo de una carpeta sin imagen ("Universidad del Norte" -> "UN", "Bloque K" -> "BK").
+// Initials for the fallback circle of a folder without an image ("Universidad del Norte" -> "UN").
 export function iniciales(nombre) {
   const palabras = (nombre ?? '').split(/\s+/).filter(p => /^[\p{L}\p{N}]/u.test(p));
   const letras = palabras.length > 1 ? [palabras[0], palabras[1]] : palabras.slice(0, 1);
@@ -32,15 +31,15 @@ const nombreLoteLimpio = (m) => {
   return String(m.lote_nombre).trim();
 };
 
-// Mismo límite y limpieza que el backend (`lote_nombre`): sin caracteres de control,
-// espacios colapsados y recortado a 80. Vacío significa que no se puede guardar.
+// Same limit and cleanup as the backend (`lote_nombre`): no control characters,
+// collapsed spaces, trimmed to 80. Empty means it cannot be saved.
 export const NOMBRE_LOTE_MAX = 80;
 export function normalizarNombreLote(valor) {
   const limpio = String(valor ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').split(/\s+/).filter(Boolean).join(' ');
   return limpio.slice(0, NOMBRE_LOTE_MAX).trimEnd();
 }
 
-// Calcula el desglose unificado de imágenes y lotes sobre una lista de mediciones.
+// Unified breakdown of images and batches over a measurement list.
 export function resumenConteoMediciones(mediciones = []) {
   const lista = Array.isArray(mediciones) ? mediciones : [];
   const lotesIds = new Set();
@@ -65,13 +64,13 @@ export function resumenConteoMediciones(mediciones = []) {
   };
 }
 
-// Conteo unificado de la galería y los paneles: "x mediciones · x lotes".
+// Unified gallery/panel count: "x mediciones · x lotes".
 export function formatearConteoMediciones(mediciones = []) {
   const { totalImagenes, totalLotes } = resumenConteoMediciones(mediciones);
   return `${plural(totalImagenes, 'medición', 'mediciones')} · ${plural(totalLotes, 'lote', 'lotes')}`;
 }
 
-// Agrupa por la clave dada y devuelve, por grupo, sus mediciones y la más reciente.
+// Groups by the given key; returns each group's measurements and the most recent one.
 function agrupar(mediciones, claveDe) {
   const grupos = new Map();
   for (const m of mediciones) {
@@ -84,7 +83,7 @@ function agrupar(mediciones, claveDe) {
   return Array.from(grupos.values()).sort((a, b) => tiempo(b.ultima) - tiempo(a.ultima));
 }
 
-// Una carpeta por empresa: cuántos puntos y fotos tiene y su última medición.
+// One folder per company: how many points and photos it has and its latest measurement.
 export function carpetasDeEmpresas(mediciones = []) {
   return agrupar(mediciones, claveEmpresa).map(g => ({
     ...g,
@@ -95,17 +94,17 @@ export function carpetasDeEmpresas(mediciones = []) {
   }));
 }
 
-// Bloques que pertenecen a una empresa. Para "sin zona" (SIN_ASIGNAR) solo los
-// bloques que no tienen empresa; sin empresa conocida, todos.
+// Bloques belonging to a company. For "no zone" (SIN_ASIGNAR) only bloques without a
+// company; with no known company, all.
 export function bloquesDeEmpresa(bloques = [], empresaId) {
   if (!Array.isArray(bloques)) return [];
   if (!empresaId) return bloques;
   return bloques.filter(b => (empresaId === SIN_ASIGNAR ? !b.empresa_id : b.empresa_id === empresaId));
 }
 
-// Una carpeta por punto dentro de las mediciones (ya filtradas por empresa).
-// Si se pasa `bloques`, también incluye los puntos activos que tienen 0 fotos
-// para que aparezcan en la galería con `total: 0`, `preview: null` y `ultimaFecha: null`.
+// One folder per point within the (already company-filtered) measurements. With
+// `bloques`, active points with 0 photos are included with `total: 0`, `preview: null`
+// and `ultimaFecha: null`.
 export function carpetasDePuntos(mediciones = [], bloques = []) {
   const porId = new Map();
   for (const g of agrupar(mediciones, clavePunto)) {
@@ -149,7 +148,7 @@ export function carpetasDePuntos(mediciones = [], bloques = []) {
   return Array.from(porId.values());
 }
 
-// Separa las mediciones de un punto en carpetas de lote (`lotes`) y mediciones individuales (`sueltas`).
+// Splits a point's measurements into batch folders (`lotes`) and single ones (`sueltas`).
 export function agruparPorLote(mediciones = []) {
   const mapaLotes = new Map();
   const sueltas = [];
@@ -230,8 +229,8 @@ export function agruparPorLote(mediciones = []) {
   return { lotes, sueltas };
 }
 
-// Todas las mediciones de un lote tomadas de la lista SIN filtrar (los filtros de
-// nivel o fechas de la galería solo ocultan, no cambian qué contiene el lote).
+// All of a batch's measurements from the UNFILTERED list (gallery level/date filters
+// only hide, they do not change what the batch contains).
 export function medicionesDeLote(mediciones = [], loteId) {
   if (!loteId) return [];
   return agruparPorLote(mediciones).lotes.find(l => l.id === loteId)?.mediciones ?? [];

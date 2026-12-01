@@ -2,13 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/apiClient';
 import { useRefreshKey } from './RefreshKeyContext';
 
-// GET/POST/PUT/DELETE /empresas -- restringido a super_admin en el backend
-// (api_usuarios/handler.py). DELETE solo funciona con la zona vacía (sin puntos
-// ni usuarios; si no, 409 con el detalle); para lo demás se desactiva
-// (PUT { activa: false }).
-// `enabled` evita el fetch (y el 403 esperable) para roles que no son
-// super_admin -- los hooks se llaman igual siempre (regla de React), pero
-// el efecto no dispara la request si enabled es false.
+// GET/POST/PUT/DELETE /empresas, super_admin only in the backend (api_usuarios/handler.py).
+// DELETE only works on an empty zone (no points or users; otherwise 409 with details);
+// otherwise deactivate (PUT { activa: false }).
+// `enabled` skips the fetch (and the expected 403) for non-super_admin roles; hooks
+// are always called (React rules) but the effect does not fire the request if false.
 export function useEmpresas(enabled = true) {
   const { key: globalKey } = useRefreshKey();
   const [localKey, setLocalKey] = useState(0);
@@ -64,8 +62,8 @@ export function useGestionEmpresas(enabled = true) {
     }
   }, [refetch]);
 
-  // payload acepta { nombre } y/o { activa } -- el backend (PUT
-  // /empresas/{id_empresa}) actualiza solo los campos presentes.
+  // payload accepts { nombre } and/or { activa }; the backend (PUT /empresas/{id_empresa})
+  // updates only the fields present.
   const editarEmpresa = useCallback(async (idEmpresa, payload) => {
     setMutating(true);
     setMutError(null);
@@ -81,8 +79,8 @@ export function useGestionEmpresas(enabled = true) {
     }
   }, [refetch]);
 
-  // No guarda el error en `mutError` (el banner de la tabla): quien llama lo
-  // muestra en su diálogo, donde el 409 explica qué falta para poder borrar.
+  // Does not store the error in `mutError` (the table banner): the caller shows it in
+  // its dialog, where the 409 explains what is missing before deleting.
   const eliminarEmpresa = useCallback(async (idEmpresa) => {
     setMutating(true);
     try {

@@ -1,8 +1,8 @@
-// Mapeo de nivel_corrosion (0-3) según la norma ISO 10289.
-// El nivel lo calcula el backend (única fuente de verdad); el frontend solo
-// lo traduce a texto/color a través de la tabla NIVELES. No recalcular acá.
-//   0: Sin corrosión   <0,05 % del área
-//   1: Leve            0,05 – <10 %
+// Maps nivel_corrosion (0-3) per ISO 10289. The backend computes the level (single
+// source of truth); the frontend only translates it to text/color via the NIVELES
+// table. Do not recompute here.
+//   0: Sin corrosión   <0.05 % of the area
+//   1: Leve            0.05 – <10 %
 //   2: Moderada        10 – <25 %
 //   3: Severa          ≥25 %
 
@@ -19,9 +19,9 @@ export function nivelToStatus(nivel) {
   return ['OK', 'EARLY', 'MODERATE', 'CRITICAL'][nivel] ?? 'OK';
 }
 
-// Única paleta de niveles (relleno de chips, puntos, mapa, leyendas y barra
-// anual): verde / ámbar / naranja intenso / rojo. El ámbar es #f59e0b porque en
-// la barra anual (franjas de 3 px) el leve debía distinguirse del moderado.
+// Single level palette (chip fills, dots, map, legends and yearly bar): green / amber /
+// strong orange / red. Amber is #f59e0b so "leve" stays distinguishable from "moderada"
+// in the yearly bar (3 px stripes).
 export const COLORES_NIVEL = ['#16a34a', '#f59e0b', '#ea580c', '#dc2626'];
 export const COLOR_NIVEL_DESCONOCIDO = '#64748b';
 
@@ -43,19 +43,19 @@ export function getStatusLabel(status) {
   return byStatus(status)?.label ?? status;
 }
 
-// Atajo: nivel (0-3) directo a color
+// Shortcut: level (0-3) straight to color
 export function nivelColor(nivel) {
   return getStatusColor(nivelToStatus(nivel));
 }
 
-// Texto único para chips, filtros, mapa, KPI y gráficas: "Severa ≥25 %".
+// Single text for chips, filters, map, KPI and charts: "Severa ≥25 %".
 export function nivelLabel(nivel) {
   return getStatusLabel(nivelToStatus(nivel));
 }
 
-// Color para TEXTO de un nivel: el relleno ámbar (#f59e0b) no llega a 4,5:1 sobre
-// fondo claro, así que el texto usa variables CSS con una variante más oscura en
-// tema claro y la clara en tema oscuro (definidas en index.css).
+// Color for level TEXT: the amber fill (#f59e0b) falls short of 4.5:1 on a light
+// background, so text uses CSS variables with a darker variant in the light theme and
+// the light one in the dark theme (defined in index.css).
 export function nivelColorTexto(nivel) {
   const i = Math.trunc(Number(nivel));
   return i >= 0 && i < COLORES_NIVEL.length ? `var(--nivel-${i}-texto)` : 'var(--text-muted)';

@@ -59,16 +59,16 @@ export function useUploadMedicion() {
     return () => window.removeEventListener('beforeunload', handler);
   }, [loading]);
 
-  // `inicio` = performance.now() tomado en el clic de "Analizar imagen".
-  // La foto va directo a S3 (POST prefirmado) y el body de /medicion solo
-  // lleva su clave: así no hay tope de ~4.5 MB por el límite de 6 MB de Lambda.
+  // `inicio` = performance.now() taken on the "Analizar imagen" click. The photo goes
+  // straight to S3 (presigned POST) and the /medicion body carries only its key, so
+  // Lambda's 6 MB limit does not cap the photo size.
   const upload = useCallback(async (file, body, inicio = performance.now()) => {
     setLoading(true);
     setError(null);
     try {
       const res = await subirUnaMedicion(file, body, inicio, setFase, setProgreso);
       setResult(res);
-      // Invalidar cache global para que todos los hooks refresquen
+      // Invalidate the global cache so every hook refreshes
       invalidate();
       return res;
     } catch (err) {

@@ -1,8 +1,6 @@
-// Convierte recursivamente strings numéricos puros a Number.
-// Necesario porque DynamoDB serializa Decimal como string ("0.0", "3", etc.).
-// La regex es estricta: solo matchea números limpios, nunca fechas ISO ni UUIDs.
-// Los campos de texto libre (nombres, notas) se conservan como string: un lote
-// llamado "2026" no debe convertirse en el número 2026.
+// Recursively converts purely numeric strings to Number. The regex is strict: it only
+// matches clean numbers, never ISO dates or UUIDs. Free-text fields (names, notes) stay
+// strings: a batch named "2026" must not become the number 2026.
 const CAMPOS_TEXTO = new Set(['nombre', 'notas', 'lote_nombre']);
 
 export const esCampoTexto = (clave) =>
