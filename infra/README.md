@@ -5,7 +5,7 @@ AWS CDK (Python) app for the PixelRust backend. Everything is serverless: no ser
 ## Stacks
 
 ```
-CorriaAuthStack     Cognito user pool (email sign-in) and four user groups
+CorriaAuthStack     Cognito user pool (email sign-in) and five user groups
 CorriaStorageStack  DynamoDB tables, images bucket, private models bucket
 CorriaComputeStack  Lambda functions (API and inference) and a scheduled cleanup rule
 CorriaApiStack      REST API Gateway with a Cognito authorizer and all routes
@@ -15,8 +15,8 @@ Dependency order: `Storage` and `Auth`, then `Compute`, then `Api`.
 
 ## Access model
 
-- **Four Cognito groups:** `super_admin`, `admin`, `tecnico` (technician) and `cliente` (client).
-- **Multi-company.** Data belongs to a company (`empresa`). A company has zones, a zone has monitoring points and a point has measurements. Every non-super-admin user is bound to one company and the Lambdas resolve the caller's role and company on each request, so users only see and change their own company's data. The client role is read-only.
+- **Five Cognito groups:** four operational roles — `super_admin`, `admin`, `tecnico` (technician), `cliente` (client) — plus `demo` for public visitors.
+- **Multi-company.** Data belongs to a company (`empresa`). A company has zones, a zone has monitoring points and a point has measurements. Every non-super-admin user is bound to one company and the Lambdas resolve the caller's role and company on each request, so users only see and change their own company's data. Clients can only read inspection data but may update their own profile. The demo role cannot write data or update its profile.
 - **Least privilege.** The inference function has no Cognito permissions and no write access to the users table; it can write measurements and photos and read the users, companies and points tables it needs to validate an upload.
 
 ## Inference

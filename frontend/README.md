@@ -45,7 +45,7 @@ src/
 
 ## Roles and route gating
 
-The user's role comes from their Cognito group: super admin, admin, technician or client. `RoleRoute` hides pages a role cannot use (for example, clients cannot upload and only super admins manage zones). This is a usability layer only: the API repeats every permission check on the server and is the source of truth.
+The user's role comes from their Cognito group: super admin, admin, technician, client or demo. Clients have read-only access to inspection data but may update their own profile; the public demo role cannot write data or change its profile. `RoleRoute` hides pages a role cannot use (for example, clients cannot upload and only super admins manage zones). This is a usability layer only: the API repeats every permission check on the server and is the source of truth.
 
 ## Deployment
 
