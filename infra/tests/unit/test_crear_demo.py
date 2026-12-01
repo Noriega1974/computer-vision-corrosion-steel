@@ -46,9 +46,11 @@ class Tabla:
         self.escrituras.append(Item)
 
     def update_item(self, Key, UpdateExpression, ExpressionAttributeValues):
+        campos = {":k": "portada_key", ":sub": "cognito_sub"}
         for i in self.items:
             if all(i.get(k) == v for k, v in Key.items()):
-                i["portada_key"] = ExpressionAttributeValues[":k"]
+                for marcador, valor in ExpressionAttributeValues.items():
+                    i[campos[marcador]] = valor
         self.escrituras.append(("update", Key))
 
 
@@ -82,6 +84,7 @@ class Cognito:
         self.usuario = {"UserAttributes": [{"Name": "sub", "Value": "sub-demo"}]} if existe else None
         self.falla_grupo = falla_grupo
         self.llamadas = []
+        self.sub_nuevo = "sub-demo"
 
     def admin_get_user(self, UserPoolId, Username):
         self.llamadas.append(("get", Username))
@@ -91,7 +94,7 @@ class Cognito:
 
     def admin_create_user(self, **kw):
         self.llamadas.append(("create", kw))
-        self.usuario = {"UserAttributes": [{"Name": "sub", "Value": "sub-demo"}]}
+        self.usuario = {"UserAttributes": [{"Name": "sub", "Value": self.sub_nuevo}]}
         return {"User": {"Attributes": self.usuario["UserAttributes"]}}
 
     def admin_set_user_password(self, **kw):
@@ -401,3 +404,24 @@ def test_cli_bloque_ambiguo_sale_con_1(sesion, capsys):
                                   ["--expected-account", CUENTA, "--bucket", "b"]])
 def test_cli_exige_cuenta_bucket_y_pool(sesion, args):
     assert demo.main(args) == 1
+
+
+def test_cuenta_recreada_actualiza_el_sub_de_la_fila():
+    # Cognito user deleted by hand while its row survives: a rerun must rebind the row.
+    ddb, s3 = _escenario()
+    cog = Cognito()
+    _aplicar(ddb, s3, cog)
+    cog.usuario, cog.sub_nuevo = None, "sub-nuevo"
+    _aplicar(ddb, s3, cog)
+    filas = [u for u in ddb.Table(D["tabla_usuarios"]).items if u.get("email") == "demo@example.com"]
+    assert len(filas) == 1 and filas[0]["cognito_sub"] == "sub-nuevo"
+
+
+def test_sub_igual_no_reescribe_la_fila():
+    ddb, s3 = _escenario()
+    cog = Cognito()
+    _aplicar(ddb, s3, cog)
+    tabla = ddb.Table(D["tabla_usuarios"])
+    antes = len(tabla.escrituras)
+    _aplicar(ddb, s3, cog)
+    assert len(tabla.escrituras) == antes
