@@ -2,10 +2,14 @@
 """
 pf-corrosion-infra — CDK app entry point.
 
-Deploys to the user's own AWS account ("Barney"), profile `pf-corrosion`,
-account 234329974788, region us-east-1. See README.md for deploy status —
-as of this scaffold, `cdk deploy` has NOT been run.
+The target account is pinned explicitly, never taken from whatever profile
+happens to be active: set the `account` context key (for example in a local,
+untracked cdk.context.json) or the PF_CORROSION_ACCOUNT environment variable.
+With an explicit account, CDK refuses to deploy with credentials of another
+account. Region: us-east-1. See README.md for deployment steps.
 """
+import os
+
 import aws_cdk as cdk
 
 from pf_corrosion_infra.stacks.auth_stack import CorriaAuthStack
@@ -15,7 +19,14 @@ from pf_corrosion_infra.stacks.api_stack import CorriaApiStack
 
 app = cdk.App()
 
-env = cdk.Environment(account="234329974788", region="us-east-1")
+account = app.node.try_get_context("account") or os.environ.get("PF_CORROSION_ACCOUNT")
+if not account:
+    raise SystemExit(
+        "Target AWS account not set: pass -c account=<id>, add it to cdk.context.json "
+        "or export PF_CORROSION_ACCOUNT."
+    )
+
+env = cdk.Environment(account=account, region="us-east-1")
 
 auth_stack = CorriaAuthStack(app, "CorriaAuthStack", env=env)
 
