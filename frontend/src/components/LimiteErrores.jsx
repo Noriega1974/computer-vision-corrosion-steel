@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { esErrorDeCarga } from '../lib/erroresCarga';
 
 // Catches render errors inside a page so one broken screen never blanks the whole app:
@@ -61,7 +62,13 @@ export default class LimiteErrores extends React.Component {
           ) : (
             <button type="button" className="btn-accion btn-accion--ok" onClick={this.reintentar}>Reintentar</button>
           )}
-          <a href="/dashboard" className="btn-accion btn-accion--plain">Ir al inicio</a>
+          {pantallaCompleta ? (
+            // Outside the router: a full page load is the only way out.
+            <a href="/dashboard" className="btn-accion btn-accion--plain">Ir al inicio</a>
+          ) : (
+            // Inside the app: client-side navigation keeps in-memory state such as the upload queue.
+            <Link to="/dashboard" className="btn-accion btn-accion--plain">Ir al inicio</Link>
+          )}
         </div>
       </div>
     );
