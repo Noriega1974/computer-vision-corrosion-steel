@@ -12,9 +12,9 @@ deleting them also deletes their row; this adds one attribute and changes no oth
 Never touches measurements, real S3 objects, companies, blocks or users.
 
 Usage (the target is always explicit; the AWS account is verified before reading):
-python scripts/limpiar_huerfanos.py --profile <profile> --expected-account <id12> \
-    --bucket <bucket> [--region us-east-1]        # dry run
-python scripts/limpiar_huerfanos.py ... --aplicar  # apply
+    python scripts/limpiar_huerfanos.py --profile <profile> --expected-account <id12> \\
+        --bucket <bucket> [--region us-east-1]        # dry run
+    python scripts/limpiar_huerfanos.py ... --aplicar  # apply
 Exit codes: 0 = ok (also on dry run), 1 = error.
 """
 from __future__ import annotations

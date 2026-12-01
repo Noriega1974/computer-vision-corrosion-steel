@@ -9,8 +9,8 @@ Exit codes: 0 = no actionable findings, 2 = findings, 1 = error. Intentional sta
 companies, legacy METADATA rows) are reported as informational and are not findings.
 
 Usage (the target is always explicit; the AWS account is verified before reading):
-python scripts/detectar_huerfanos.py --profile <profile> --expected-account <id12> \
-    --bucket <bucket> --user-pool-id <pool> [--region us-east-1] [--json]
+    python scripts/detectar_huerfanos.py --profile <profile> --expected-account <id12> \\
+        --bucket <bucket> --user-pool-id <pool> [--region us-east-1] [--json]
 (--skip-s3 / --skip-cognito replace --bucket / --user-pool-id and say so.)
 """
 from __future__ import annotations

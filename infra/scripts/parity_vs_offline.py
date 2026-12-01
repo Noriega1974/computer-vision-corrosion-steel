@@ -8,9 +8,9 @@ Sample: N_NEG photos without corrosion (gt_pct == 0) + N_POS with corrosion (gt_
 spaced over the name-sorted list, so it is reproducible.
 
 Usage (Python 3.11 + the layer versions of numpy/Pillow/onnxruntime):
-python scripts/parity_vs_offline.py --images <valid/images> \
-    --yolo-onnx yolo_final_ep80_1024.onnx --offline-yolo per_conf_0.25.json \
-    --unet-onnx unet_final_1024.onnx      --offline-unet per_conf_0.5.json --threads 2
+    python scripts/parity_vs_offline.py --images <valid/images> \\
+        --yolo-onnx yolo_final_ep80_1024.onnx --offline-yolo per_conf_0.25.json \\
+        --unet-onnx unet_final_1024.onnx      --offline-unet per_conf_0.5.json --threads 2
 
 Prints, per model: median / p95 / max of |handler % - offline %| in percentage points, level
 agreement (ISO 10289 levels of `_calcular_nivel` on both percentages) and local CPU time per photo.

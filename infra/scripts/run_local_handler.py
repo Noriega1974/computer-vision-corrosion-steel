@@ -6,8 +6,8 @@ the cold start: download to a cache, then ONNX session).
 
 Usage (environment with onnxruntime, Pillow, numpy and boto3; ideally Python 3.11 and the layer
 versions so timings resemble the Lambda):
-python scripts/run_local_handler.py --yolo-onnx yolo_final_ep80_1024.onnx \
-    --unet-onnx unet_final_1024.onnx --models yolo unet --threads 2 --repeat 3 photos/*.jpg
+    python scripts/run_local_handler.py --yolo-onnx yolo_final_ep80_1024.onnx \\
+        --unet-onnx unet_final_1024.onnx --models yolo unet --threads 2 --repeat 3 photos/*.jpg
 
 Prints one row per photo and model: handler total time, inference time (TIEMPOS_INFERENCIA log),
 area, region count, vertices and estimated DynamoDB item size. Times are from THIS machine, not AWS.
