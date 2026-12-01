@@ -118,6 +118,9 @@ export default function AppLayout() {
 
         {modoDemo && (
           <div role="status" style={{
+            // Above the dashboard's fixed ambient background, which would otherwise cover it.
+            position: 'relative',
+            zIndex: 1,
             padding: '6px 16px',
             background: 'var(--bg-inset)',
             borderBottom: '1px solid var(--border)',
