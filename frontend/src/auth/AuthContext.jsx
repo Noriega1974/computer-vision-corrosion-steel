@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   signIn,
   signOut,
@@ -7,7 +7,12 @@ import {
   fetchAuthSession,
 } from 'aws-amplify/auth';
 
+import { marcarSesionExpirada, crearEjecutorUnico } from '../lib/sesionExpirada';
+
 const AuthContext = createContext(null);
+
+// Clears Amplify's stored tokens once, even if several 401s arrive together.
+const cerrarSesionAmplify = crearEjecutorUnico(() => signOut());
 
 // Readable Spanish messages for Cognito/Amplify error names. The raw English
 // `err.message` is never shown: unknown errors get a generic Spanish message.
@@ -97,10 +102,16 @@ export function AuthProvider({ children }) {
     })();
   }, []);
 
-  // Listen for the 401 event emitted by apiClient
+  const userRef = useRef(null);
+  userRef.current = user;
+
+  // Listen for the 401 event emitted by apiClient: the session is gone, so clear the
+  // Amplify tokens too and leave a flag so /login can explain what happened.
   useEffect(() => {
     const handler = () => {
+      if (userRef.current) marcarSesionExpirada();
       setUser(null);
+      cerrarSesionAmplify();
     };
     window.addEventListener('auth:unauthorized', handler);
     return () => window.removeEventListener('auth:unauthorized', handler);

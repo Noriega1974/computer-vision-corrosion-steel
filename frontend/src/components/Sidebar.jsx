@@ -7,6 +7,7 @@ import { useUsuarioPerfil } from '../hooks/useUsuario';
 import pixelrustLogo from '../assets/pixelrust-logo.png';
 import { radioAvatarPx } from '../lib/avatarCrop';
 import { ROL_LABELS, getPrimaryRole } from '../lib/roles';
+import { almacen } from '../lib/almacenSeguro';
 
 const AVATAR_STORAGE_KEY = 'corria-avatar-color';
 const NAME_STORAGE_KEY = 'corria-display-name';
@@ -229,17 +230,13 @@ export default function Sidebar({
   const [avatarColor, setAvatarColor] =
     React.useState(
       () =>
-        localStorage.getItem(
-          colorKey
-        ) ?? '#1432A3'
+        almacen.leer(colorKey) ?? '#1432A3'
     );
 
   const [avatarFoto, setAvatarFoto] =
     React.useState(
       () =>
-        localStorage.getItem(
-          fotoKey
-        ) ?? ''
+        almacen.leer(fotoKey) ?? ''
     );
 
   // ── NAME ──
@@ -247,9 +244,7 @@ export default function Sidebar({
   const [displayName, setDisplayName] =
     React.useState(
       () =>
-        localStorage.getItem(
-          nameKey
-        ) || ''
+        almacen.leer(nameKey) || ''
     );
 
   // The backend profile (per user) is the source of truth, not the localStorage
@@ -259,13 +254,13 @@ export default function Sidebar({
 
     if (typeof perfil.foto_perfil === 'string') {
       setAvatarFoto(perfil.foto_perfil);
-      localStorage.setItem(fotoKey, perfil.foto_perfil);
+      almacen.guardar(fotoKey, perfil.foto_perfil);
     }
 
     const nombre = perfil.nombre ?? perfil.name ?? user?.name;
     if (nombre) {
       setDisplayName(nombre);
-      localStorage.setItem(nameKey, nombre);
+      almacen.guardar(nameKey, nombre);
     }
   }, [perfil, user?.name, fotoKey, nameKey]);
 
@@ -330,7 +325,7 @@ export default function Sidebar({
   // With no stored name for THIS user, use the Cognito name until the profile resolves.
   React.useEffect(() => {
     if (
-      !localStorage.getItem(nameKey) &&
+      !almacen.leer(nameKey) &&
       user?.name
     ) {
       setDisplayName(user.name);

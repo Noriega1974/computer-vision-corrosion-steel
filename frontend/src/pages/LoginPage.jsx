@@ -5,6 +5,7 @@ import { useAuth, obtenerRutaInicial } from '../auth/AuthContext';
 import PasswordChecklist from '../components/PasswordChecklist';
 import { isPasswordValid } from '../lib/passwordPolicy';
 import { leerModoOscuro } from '../lib/tema';
+import { haySesionExpirada, limpiarSesionExpirada } from '../lib/sesionExpirada';
 import { DEMO_EMAIL, DEMO_PASSWORD } from '../config/demo';
 import pixelrustLogo from '../assets/pixelrust-logo.png';
 
@@ -43,6 +44,11 @@ export default function LoginPage() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', leerModoOscuro() ? 'dark' : 'light');
   }, []);
+
+  // Shown once after the session expired. Read without clearing in the initializer
+  // (StrictMode runs it twice) and cleared in an effect.
+  const [sesionExpirada] = useState(() => haySesionExpirada());
+  useEffect(() => { limpiarSesionExpirada(); }, []);
 
   // Step 1: initial login
   const [loginMode, setLoginMode] = useState('email'); // 'email' | 'username'
@@ -237,6 +243,11 @@ export default function LoginPage() {
               />
             </div>
 
+            {sesionExpirada && !error && (
+              <AvisoEnLinea tone="info" style={{ marginBottom: 18 }}>
+                Tu sesión expiró. Ingresa de nuevo.
+              </AvisoEnLinea>
+            )}
             {error && <ErrorBanner message={error} />}
 
             <SubmitButton submitting={submitting} label="Ingresar" />
