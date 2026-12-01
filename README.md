@@ -146,7 +146,23 @@ Deploying also requires building the inference dependency layer and uploading th
 
 ## Live demo
 
-The web app is deployed at <https://computer-vision-corrosion-steel.vercel.app>. Accounts are created by an administrator. A read-only demo account is coming soon. <!-- TODO: demo credentials -->
+Open <https://computer-vision-corrosion-steel.vercel.app> and press **Ver demo**, or sign in with:
+
+| Email | Password |
+|---|---|
+| `demo@example.com` | `PixelRustDemo2026` |
+
+The demo account belongs to a separate *Demo* company holding a copy of the four test plates (C3-A6, C3-B2, C3-C5, C3-D7) over the 17 days of the run, 133 measurements in total. It is strictly read-only: the API rejects every write for this role, and the account cannot change its own password or profile. It cannot upload photos, so it never runs inference.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/app_dashboard_dark.jpg">
+  <img alt="Dashboard of the demo account: indicators, corroded-area trend of plate C3-B2, map and measurement history" src="docs/figures/app_dashboard_light.jpg">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/app_detail_dark.jpg">
+  <img alt="Measurement detail: corrosion segmented in red inside the plate outline, 43.5 % of the plate, severe level" src="docs/figures/app_detail_light.jpg">
+</picture>
 
 ## Limitations and future work
 
