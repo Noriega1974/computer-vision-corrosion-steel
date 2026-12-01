@@ -8,13 +8,13 @@ Undergraduate final project (Proyecto Final), Electronic Engineering program, De
 
 Original thesis title (Spanish): *Sistema de visión artificial para cuantificar corrosión superficial en acero galvanizado*.
 
-[Watch the video](https://youtu.be/s2XlFHYBuXA) | [Read the final report (Spanish, PDF)](docs/PixelRust_final_report_ES.pdf) | [Live web app](https://computer-vision-corrosion-steel.vercel.app) | [Results](#results) | [Architecture](#architecture)
+[Watch the video](https://youtu.be/s2XlFHYBuXA) | [Read the final report (Spanish, PDF)](docs/PixelRust_final_report_ES.pdf) | [Try the read-only demo](#live-demo) | [Results](#results) | [Architecture](#architecture)
 
 ## Overview
 
-Corrosion inspection of metal surfaces is usually visual and subjective: two inspectors can disagree on how much of a surface is affected, and comparing a plate with itself a month later is hard. PixelRust replaces that judgement with a measurement. A semantic segmentation model (a neural network that labels every pixel of an image) classifies each pixel as rust or not rust, and the rust area is divided by the area of the plate.
+Corrosion inspection of metal surfaces is usually visual and subjective: two inspectors can disagree on how much of a surface is affected, and comparing a plate with itself a month later is hard. PixelRust supports that inspection with an image-based estimate. A semantic segmentation model (a neural network that labels every pixel of an image) classifies each pixel as rust or not rust, and the rust area is divided by the area of the plate.
 
-On plates the model never saw, the production model reaches an IoU of 0.809 (overlap between predicted and hand-labeled rust), an average area error of 1.24 percentage points over the plate, and the correct corrosion level in 94.2 % of the photos.
+On plates excluded from training, the production model reaches an IoU of 0.809 (overlap between predicted and hand-labeled rust), an average area error of 1.24 percentage points over the plate, and the correct corrosion level in 94.2 % of the photos.
 
 | Input photo | Plate located | Corrosion segmented |
 |:---:|:---:|:---:|
@@ -42,7 +42,12 @@ On plates the model never saw, the production model reaches an IoU of 0.809 (ove
 
 **Dataset.** Photos of galvanized steel plates corroded in a salt-fog chamber (accelerated corrosion test). The tests were run by the university's Mechanical Engineering department; the authors defined the photo capture protocol (daily photos, several positions, natural light without flash) and used the data delivered. The final set has 8,692 photos of 40 plates. Masks were drawn on [Roboflow](https://roboflow.com), helped by SAM, and later by the team's own auto-labeler (the U-Net trained so far plus SAM): it proposed masks for each new batch, the team reviewed and corrected every image, and the model was retrained on the enlarged set.
 
-**Split by plate.** Photos of the same plate look alike across days, so a random split by photo would leak information and inflate the results. The data were split by plate instead: 28 plates for training (6,210 photos), 6 for validation (1,237) and 6 for testing (1,245). Thresholds and checkpoints were chosen on the validation plates, never on the test plates.
+**Split by plate.** Photos of the same plate look alike across days, so a random split by photo would leak information and inflate the results. The data were split by plate instead: 28 plates for training (6,210 photos), 6 for validation (1,237) and 6 for testing (1,245). Thresholds and checkpoints were chosen on the validation plates. However, the test plates also participated in the earlier architecture and input-resolution study, so the final evaluation is not fully independent (report, p. 21).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/dataset_split_dark.png">
+  <img alt="Dataset split by plate: training 28 plates and 6,210 photos; validation 6 and 1,237; test 6 and 1,245" src="docs/figures/dataset_split_light.png">
+</picture>
 
 **Why U-Net.** The task is to measure area, not to count objects, so semantic segmentation fits. A U-Net with a ResNet34 encoder was compared with YOLOv8n-seg (instance segmentation, confidence threshold 0.25) on identical data and the same evaluation code. In a separate comparative study, U-Net++ (IoU 0.606) and U-Net with scSE attention (0.607) tied with the plain U-Net (0.605), so the simpler architecture was kept.
 
@@ -64,7 +69,19 @@ Test set: 1,245 photos from 6 plates not used for training. "pp" means percentag
   <img alt="Bar charts comparing U-Net and YOLOv8n-seg: pixel agreement, area error and correct level" src="docs/figures/results_unet_vs_yolo_light.png">
 </picture>
 
-Additional U-Net figures: pixel precision 0.896 and recall 0.893; per-photo sensitivity 99.9 % (photos with corrosion in which corrosion was detected) and specificity 97.1 % (clean photos correctly left clean); 95 % confidence interval of the area error per plate, 0.95 to 1.49 pp.
+<details>
+<summary>Additional metrics and error distribution</summary>
+
+Additional U-Net figures: pixel precision 0.896 and recall 0.893; per-photo sensitivity 99.9 % (photos with corrosion in which corrosion was detected) and specificity 97.1 % (clean photos correctly left clean); 95 % confidence interval of the mean plate-area error, 0.95 to 1.49 pp (resampling the six test plates).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/area_error_distribution_dark.png">
+  <img alt="Cumulative distribution of absolute plate-area error for both models, including the full error range" src="docs/figures/area_error_distribution_light.png">
+</picture>
+
+Each curve shows the share of test photos whose absolute error is at or below a given value. This complements the mean: most photos have small errors, but a few have large errors.
+
+</details>
 
 **Expert validation.** A corrosion expert reviewed 30 photos (8 without corrosion, 11 mild, 8 moderate, 3 severe). Corrosion was detected in the 22 of 22 photos that had it, with no false alarms in the 8 clean ones, and the expert judged the measured area reasonable in 24 of 30 photos. The six photos not confirmed were mostly covered by salt deposits that hid the surface.
 
@@ -73,14 +90,14 @@ Additional U-Net figures: pixel precision 0.896 and recall 0.893; per-photo sens
   <img alt="Stacked bars of the 30 photos reviewed by the expert, by reference level" src="docs/figures/expert_review_light.png">
 </picture>
 
-**Tracking over time.** Along the days of the test run, the system's area per plate follows the reference with a Spearman correlation between 0.97 and 1.00. Example: plate C3-B2 on day 17, 71.2 % in the reference and 70.9 % in the system.
+**Tracking over time.** In an offline evaluation across the days of the test run (not the app's live chart), the system's area per plate follows the reference with a Spearman correlation between 0.97 and 1.00. Example: plate C3-B2 on day 17, 71.2 % in the reference and 70.9 % in the system.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/tracking_over_time_dark.png">
   <img alt="Corroded area per day for four test plates, reference versus system" src="docs/figures/tracking_over_time_light.png">
 </picture>
 
-**Speed and cost.** About 3.5 s of server-side analysis per photo (maximum 6.21 s; upload time not included), at roughly USD 0.0002 per photo in cloud cost. YOLOv8n-seg is 2.1 times faster (1.65 s) but works on the whole photo, without the plate separator. In a check with 100 real uploads in production, the U-Net's mean area error was 1.08 pp and the level was correct in 93 of 100.
+**Speed and cost.** About 3.5 s of server-side analysis per photo (maximum 6.21 s; upload time not included), at roughly USD 0.0002 per photo in observed cloud cost during November 1–15, 2026 (not a current price quote). YOLOv8n-seg is 2.1 times faster (1.65 s) but works on the whole photo, without the plate separator. In a check with 100 real uploads in production, the U-Net's mean area error was 1.08 pp and the level was correct in 93 of 100.
 
 **Capture conditions.** A dedicated test with 204 photos covered 17 capture situations on 4 plates (direct sun, low light, flash, tilt, distance, wet or dirty plate, among others). Flash and low light over-estimate the area, and soil or low light can hide corrosion on heavily corroded plates. Best results come from good light, a distance of 30 cm or less, a plain background and a clean, dry plate.
 
@@ -105,7 +122,7 @@ flowchart LR
 - **Frontend.** React 18 and Vite single-page app on Vercel, with Leaflet maps, Recharts trend charts and AWS Amplify for authentication.
 - **Backend.** Serverless on AWS, defined with AWS CDK (Python): Cognito for sign-in, API Gateway with a Cognito authorizer, Lambda functions for the API and for inference, DynamoDB for data, S3 for photos and model files. No servers or VPC to manage.
 - **Inference.** The ONNX models are stored in a private bucket and downloaded once per Lambda cold start; the inference code uses ONNX Runtime, NumPy and Pillow only.
-- **Access control.** Four roles (super admin, admin, technician, client) and multi-company isolation. Every request is checked on the server against the caller's role and company; the client role is read-only. The interface hides what a role cannot do, but the API is what enforces it.
+- **Access control.** Four operational roles (super admin, admin, technician, client), plus a public demo role, with multi-company isolation. Every request is checked on the server against the caller's role and company; clients can only read inspection data but may update their own profile. The demo role cannot write data or change its profile. The interface hides what a role cannot do, but the API is what enforces it.
 
 ## Repository layout
 
@@ -152,7 +169,7 @@ Open <https://computer-vision-corrosion-steel.vercel.app> and press **Ver demo**
 |---|---|
 | `demo@example.com` | `PixelRustDemo2026` |
 
-The demo account belongs to a separate *Demo* company holding a copy of the four test plates (C3-A6, C3-B2, C3-C5, C3-D7) over the 17 days of the run, 133 measurements in total. It is strictly read-only: the API rejects every write for this role, and the account cannot change its own password or profile. It cannot upload photos, so it never runs inference.
+The demo account belongs to a separate *Demo* company with sample inspection history copied from the project's test plates. It is strictly read-only: the API rejects every write for this role, and the account cannot change its own password or profile. It cannot upload photos, so it never runs inference.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/app_dashboard_dark.jpg">
@@ -161,7 +178,7 @@ The demo account belongs to a separate *Demo* company holding a copy of the four
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/app_detail_dark.jpg">
-  <img alt="Measurement detail: corrosion segmented in red inside the plate outline, 43.5 % of the plate, severe level" src="docs/figures/app_detail_light.jpg">
+  <img alt="Measurement detail: corrosion segmented in red inside the plate outline, with its estimated area and corrosion level" src="docs/figures/app_detail_light.jpg">
 </picture>
 
 ## Limitations and future work
@@ -170,6 +187,7 @@ The demo account belongs to a separate *Demo* company holding a copy of the four
 - It segments brown rust. It does not measure depth or lost thickness, and it does not detect white zinc corrosion or other defects such as cracks.
 - It recognizes the corrosion stages photographed in the test run, so grayish early-stage corrosion is not guaranteed to be detected.
 - The area was validated only under the capture conditions of the test (lighting, distance, angle, background, water and dirt). The condition test used a single phone.
+- The test plates informed an earlier architecture and input-resolution study; final test results are not fully independent.
 - Labels were drawn by the team, partly from model proposals, and validation relied on one expert without laboratory measurement.
 - The web app does not send automatic notifications, users cannot correct a detection, and the analysis needs an internet connection and a single cloud provider.
 - The system does not predict corrosion rate or remaining service life.
@@ -178,7 +196,7 @@ Ideas worth trying: other metals and coatings, outdoor exposure, field photos, c
 
 ## Video and report
 
-- [PixelRust project video](https://youtu.be/s2XlFHYBuXA) (about 2 minutes).
+- [PixelRust project video](https://youtu.be/s2XlFHYBuXA).
 - [Final report](docs/PixelRust_final_report_ES.pdf) (Spanish, 47 pages): problem, design, dataset, training, validation and costs in full detail.
 
 ## Authors and acknowledgements
