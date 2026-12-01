@@ -40,7 +40,7 @@ On plates the model never saw, the production model reaches an IoU of 0.809 (ove
 
 ## Models and training
 
-**Dataset.** Photos of galvanized steel plates corroded in a salt-fog chamber (accelerated corrosion test). The tests were run by the university's Mechanical Engineering department; the authors defined the photo capture protocol (daily photos, several positions, natural light without flash) and used the data delivered. The final set has 8,692 photos of 40 plates. Labeling used [Roboflow](https://roboflow.com) with a model-assisted loop: the model trained so far proposed masks on each new batch, the team reviewed and corrected every image, and the model was retrained on the enlarged set.
+**Dataset.** Photos of galvanized steel plates corroded in a salt-fog chamber (accelerated corrosion test). The tests were run by the university's Mechanical Engineering department; the authors defined the photo capture protocol (daily photos, several positions, natural light without flash) and used the data delivered. The final set has 8,692 photos of 40 plates. Masks were drawn on [Roboflow](https://roboflow.com), helped by SAM, and later by the team's own auto-labeler (the U-Net trained so far plus SAM): it proposed masks for each new batch, the team reviewed and corrected every image, and the model was retrained on the enlarged set.
 
 **Split by plate.** Photos of the same plate look alike across days, so a random split by photo would leak information and inflate the results. The data were split by plate instead: 28 plates for training (6,210 photos), 6 for validation (1,237) and 6 for testing (1,245). Thresholds and checkpoints were chosen on the validation plates, never on the test plates.
 
@@ -61,11 +61,15 @@ Test set: 1,245 photos from 6 plates not used for training. "pp" means percentag
 
 Additional U-Net figures: pixel precision 0.896 and recall 0.893; per-photo sensitivity 99.9 % (photos with corrosion in which corrosion was detected) and specificity 97.1 % (clean photos correctly left clean); 95 % confidence interval of the area error per plate, 0.95 to 1.49 pp.
 
-**Expert validation.** A corrosion expert reviewed 30 photos (8 without corrosion, 11 mild, 8 moderate, 3 severe). Corrosion was detected in the 22 of 22 photos that had it, with no false alarms in the 8 clean ones, and the expert judged the measured area reasonable in 24 of 30 photos. The expert did not measure the area independently.
+**Expert validation.** A corrosion expert reviewed 30 photos (8 without corrosion, 11 mild, 8 moderate, 3 severe). Corrosion was detected in the 22 of 22 photos that had it, with no false alarms in the 8 clean ones, and the expert judged the measured area reasonable in 24 of 30 photos. The six photos not confirmed were mostly covered by salt deposits that hid the surface.
 
 **Tracking over time.** Along the days of the test run, the system's area per plate follows the reference with a Spearman correlation between 0.97 and 1.00. Example: plate C3-B2 on day 17, 71.2 % in the reference and 70.9 % in the system.
 
-**Speed.** About 3.5 s per photo end to end in the cloud (maximum 6.21 s). In a check with 100 real uploads in production, the mean area error was 1.08 pp and the level was correct in 93 of 100.
+**Speed and cost.** About 3.5 s of server-side analysis per photo (maximum 6.21 s; upload time not included), at roughly USD 0.0002 per photo in cloud cost. YOLOv8n-seg is 2.1 times faster (1.65 s) but works on the whole photo, without the plate separator. In a check with 100 real uploads in production, the U-Net's mean area error was 1.08 pp and the level was correct in 93 of 100.
+
+**Capture conditions.** A dedicated test with 204 photos covered 15 situations (direct sun, low light, flash, tilt, distance, wet or dirty plate, among others). Flash and low light over-estimate the area, and soil or low light can hide corrosion on heavily corroded plates. Best results come from good light, a distance of 30 cm or less, a plain background and a clean, dry plate.
+
+**How to read these numbers.** The metrics measure agreement with the reference masks, not an independent laboratory measurement. Part of the test masks started from auto-labeler proposals (IoU 0.878 on those versus 0.724 on masks drawn fully by hand), so the agreement on hand-drawn masks is the more conservative figure. Errors in the corrosion level happen only between neighboring levels.
 
 ## Architecture
 
