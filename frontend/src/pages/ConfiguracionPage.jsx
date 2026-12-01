@@ -25,6 +25,7 @@ import Skeleton, { SkeletonLinea, SkeletonCaja } from '../components/Skeleton';
 import PasswordChecklist from '../components/PasswordChecklist';
 import { isPasswordValid } from '../lib/passwordPolicy';
 import { ROL_LABELS, getPrimaryRole, esCuentaDemo } from '../lib/roles';
+import { almacen } from '../lib/almacenSeguro';
 
 const AVATAR_COLORS = [
   { value: '#1432A3', label: 'Azul marino' },
@@ -375,8 +376,8 @@ export default function ConfiguracionPage() {
   const fotoKey = claveDeUsuario(FOTO_STORAGE_KEY, user?.email);
   const nameKey = claveDeUsuario(NAME_STORAGE_KEY, user?.email);
 
-  const [avatarColor, setAvatarColor] = useState(() => localStorage.getItem(colorKey) ?? '#1432A3');
-  const [avatarFoto, setAvatarFoto] = useState(() => localStorage.getItem(fotoKey) ?? '');
+  const [avatarColor, setAvatarColor] = useState(() => almacen.leer(colorKey) ?? '#1432A3');
+  const [avatarFoto, setAvatarFoto] = useState(() => almacen.leer(fotoKey) ?? '');
   const [mostrarCropper, setMostrarCropper] = useState(false);
   const [visorFotoAbierto, setVisorFotoAbierto] = useState(false);
   const avatarBtnRef = useRef(null);
@@ -409,7 +410,7 @@ export default function ConfiguracionPage() {
 
   const handleDarkModeChange = (value) => {
     setDarkModeLocal(value);
-    localStorage.setItem('corria-darkmode', String(value));
+    almacen.guardar('corria-darkmode', String(value));
     window.dispatchEvent(new CustomEvent('corria-darkmode', { detail: value }));
   };
 
@@ -424,13 +425,13 @@ export default function ConfiguracionPage() {
     if (perfil) setNombre(perfil.nombre ?? perfil.name ?? user?.name ?? '');
     if (perfil && typeof perfil.foto_perfil === 'string') {
       setAvatarFoto(perfil.foto_perfil);
-      localStorage.setItem(fotoKey, perfil.foto_perfil);
+      almacen.guardar(fotoKey, perfil.foto_perfil);
     }
   }, [perfil, user, fotoKey]);
 
   const handleAvatarColor = (color) => {
     setAvatarColor(color);
-    localStorage.setItem(colorKey, color);
+    almacen.guardar(colorKey, color);
     window.dispatchEvent(new CustomEvent('corria-avatar-color', { detail: color }));
   };
 
@@ -439,7 +440,7 @@ export default function ConfiguracionPage() {
     try {
       await actualizarPerfil({ foto_perfil: dataUrl });
       setAvatarFoto(dataUrl);
-      localStorage.setItem(fotoKey, dataUrl);
+      almacen.guardar(fotoKey, dataUrl);
       window.dispatchEvent(new CustomEvent('corria-avatar-foto', { detail: dataUrl }));
       setMostrarCropper(false);
       setInfoMsg('Foto de perfil actualizada.');
@@ -453,7 +454,7 @@ export default function ConfiguracionPage() {
     try {
       await actualizarPerfil({ foto_perfil: '' });
       setAvatarFoto('');
-      localStorage.removeItem(fotoKey);
+      almacen.quitar(fotoKey);
       window.dispatchEvent(new CustomEvent('corria-avatar-foto', { detail: '' }));
     } catch (err) {
       setInfoError(err.message);
@@ -465,7 +466,7 @@ export default function ConfiguracionPage() {
     setInfoError(null);
     try {
       await actualizarPerfil({ nombre });
-      localStorage.setItem(nameKey, nombre);
+      almacen.guardar(nameKey, nombre);
       window.dispatchEvent(new CustomEvent('corria-user-name', { detail: nombre }));
       setInfoMsg('Perfil actualizado correctamente.');
     } catch (err) {

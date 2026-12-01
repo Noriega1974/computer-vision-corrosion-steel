@@ -1,3 +1,5 @@
+import { almacen } from '../lib/almacenSeguro.js';
+
 // Date format chosen in Configuración > Preferencias del sistema. Stored in localStorage
 // because each date-showing page mounts on its own and only needs the current value at
 // render time; no live sync is needed (unlike dark mode).
@@ -6,11 +8,11 @@ const STORAGE_KEY = 'corria-date-format';
 const DEFAULT_FORMAT = 'DD/MM/AAAA';
 
 export function getDateFormat() {
-  return localStorage.getItem(STORAGE_KEY) || DEFAULT_FORMAT;
+  return almacen.leer(STORAGE_KEY) || DEFAULT_FORMAT;
 }
 
 export function setDateFormat(formato) {
-  localStorage.setItem(STORAGE_KEY, formato);
+  almacen.guardar(STORAGE_KEY, formato);
 }
 
 // Short HH:mm of a timestamp ('' if the date is invalid). Uses formatFecha, which

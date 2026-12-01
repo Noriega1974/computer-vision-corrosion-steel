@@ -6,6 +6,7 @@ import Sidebar from '../components/Sidebar';
 import PageHeader from '../components/PageHeader';
 import LimiteErrores from '../components/LimiteErrores';
 import { esCuentaDemo } from '../lib/roles';
+import { almacen } from '../lib/almacenSeguro';
 
 export default function AppLayout() {
   const { logout, user } = useAuth();
@@ -14,7 +15,7 @@ export default function AppLayout() {
 
   // Sidebar state, persisted in localStorage
   const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem('corria-sidebar-collapsed') === 'true'
+    () => almacen.leer('corria-sidebar-collapsed') === 'true'
   );
 
   // Dark mode, persisted in localStorage
@@ -40,7 +41,7 @@ export default function AppLayout() {
   // Only an explicit toggle saves the choice; mounting never writes the key.
   const alternarOscuro = () => {
     const siguiente = !darkMode;
-    try { localStorage.setItem(CLAVE_MODO_OSCURO, String(siguiente)); } catch { /* storage blocked */ }
+    almacen.guardar(CLAVE_MODO_OSCURO, siguiente);
     setDarkMode(siguiente);
     window.dispatchEvent(new CustomEvent('corria-darkmode', { detail: siguiente }));
   };
@@ -55,7 +56,7 @@ export default function AppLayout() {
 
   // Persist sidebar state
   useEffect(() => {
-    localStorage.setItem('corria-sidebar-collapsed', collapsed);
+    almacen.guardar('corria-sidebar-collapsed', collapsed);
   }, [collapsed]);
 
   // Close the mobile sidebar when switching to desktop

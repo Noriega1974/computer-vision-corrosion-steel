@@ -7,6 +7,7 @@ import ProtectedRoute from './auth/ProtectedRoute';
 import RoleRoute from './auth/RoleRoute';
 import AppLayout from './layouts/AppLayout';
 import RouteFallback from './components/RouteFallback';
+import LimiteErrores from './components/LimiteErrores';
 
 function HomeRedirect() {
   const { user } = useAuth();
@@ -37,6 +38,7 @@ const QuePixelRustPage    = lazy(() => import('./pages/QuePixelRustPage'));
 
 export default function App() {
   return (
+    <LimiteErrores pantallaCompleta>
     <BrowserRouter>
       <AuthProvider>
         <RefreshKeyProvider>
@@ -102,5 +104,6 @@ export default function App() {
       </RefreshKeyProvider>
     </AuthProvider>
     </BrowserRouter>
+    </LimiteErrores>
   );
 }
