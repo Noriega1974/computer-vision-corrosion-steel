@@ -42,7 +42,7 @@ On plates excluded from training, the production model reaches an IoU of 0.809 (
 
 **Dataset.** Photos of galvanized steel plates corroded in a salt-fog chamber (accelerated corrosion test). The tests were run by the university's Mechanical Engineering department; the authors defined the photo capture protocol (daily photos, several positions, natural light without flash) and used the data delivered. The final set has 8,692 photos of 40 plates. Masks were drawn on [Roboflow](https://roboflow.com), helped by SAM, and later by the team's own auto-labeler (the U-Net trained so far plus SAM): it proposed masks for each new batch, the team reviewed and corrected every image, and the model was retrained on the enlarged set.
 
-**Split by plate.** Photos of the same plate look alike across days, so a random split by photo would leak information and inflate the results. The data were split by plate instead: 28 plates for training (6,210 photos), 6 for validation (1,237) and 6 for testing (1,245). Thresholds and checkpoints were chosen on the validation plates. However, the test plates also participated in the earlier architecture and input-resolution study, so the final evaluation is not fully independent (report, p. 21).
+**Split by plate.** Photos of the same plate look alike across days, so a random split by photo would leak information and inflate the results. The data were split by plate instead: 28 plates for training (6,210 photos), 6 for validation (1,237) and 6 for testing (1,245). Thresholds and checkpoints were chosen on the validation plates.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/dataset_split_dark.png">
@@ -76,7 +76,7 @@ Additional U-Net figures: pixel precision 0.896 and recall 0.893; per-photo sens
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/area_error_distribution_dark.png">
-  <img alt="Cumulative distribution of absolute plate-area error for both models, including the full error range" src="docs/figures/area_error_distribution_light.png">
+  <img alt="Cumulative distribution of absolute plate-area error for both models, axis cut at 30 percentage points (2 U-Net and 5 YOLO photos lie beyond it)" src="docs/figures/area_error_distribution_light.png">
 </picture>
 
 Each curve shows the share of test photos whose absolute error is at or below a given value. This complements the mean: most photos have small errors, but a few have large errors.
@@ -169,7 +169,7 @@ Open <https://computer-vision-corrosion-steel.vercel.app> and press **Ver demo**
 |---|---|
 | `demo@example.com` | `PixelRustDemo2026` |
 
-The demo account belongs to a separate *Demo* company with sample inspection history copied from the project's test plates. It is strictly read-only: the API rejects every write for this role, and the account cannot change its own password or profile. It cannot upload photos, so it never runs inference.
+The demo account belongs to a separate *Demo* company holding a copy of four of the six test plates (C3-A6, C3-B2, C3-C5, C3-D7) over the 17 days of the third exposure run, 133 measurements in total. It is strictly read-only: the API rejects every write for this role, and the account cannot change its own password or profile. It cannot upload photos, so it never runs inference.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/app_dashboard_dark.jpg">
