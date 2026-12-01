@@ -40,7 +40,9 @@ async function fetchConRedLegible(url, options) {
     return await fetch(url, options);
   } catch (e) {
     if (e instanceof TypeError) {
-      if (esSesionExpirada({ errorDeRed: true, haySesion: await hayTokenVigente() })) {
+      // Offline: it is a connection problem, never an expired session.
+      const sinConexion = typeof navigator !== 'undefined' && navigator.onLine === false;
+      if (!sinConexion && esSesionExpirada({ errorDeRed: true, haySesion: await hayTokenVigente() })) {
         throw errorSesionExpirada();
       }
       throw new Error('No se pudo conectar con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.');

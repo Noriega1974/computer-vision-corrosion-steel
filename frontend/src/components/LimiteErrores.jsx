@@ -38,8 +38,9 @@ export default class LimiteErrores extends React.Component {
     const { error } = this.state;
     if (!error) return this.props.children;
     const { pantallaCompleta } = this.props;
-    const versionNueva = esErrorDeCarga(error);
-    const recargarEnLugarDeReintentar = versionNueva || pantallaCompleta;
+    // A failed chunk download means either a new deploy or a dropped connection; reloading fixes both.
+    const errorDeCarga = esErrorDeCarga(error);
+    const recargarEnLugarDeReintentar = errorDeCarga || pantallaCompleta;
     const tarjeta = (
       <div role="alert" style={{
         maxWidth: 520, margin: pantallaCompleta ? 0 : '48px auto', padding: '20px 22px', borderRadius: 12,
@@ -47,11 +48,11 @@ export default class LimiteErrores extends React.Component {
         fontFamily: 'var(--font-ui)',
       }}>
         <h2 style={{ margin: '0 0 6px', fontSize: 'var(--text-lg)' }}>
-          {versionNueva ? 'Hay una versión nueva de PixelRust' : 'No pudimos mostrar esta página'}
+          {errorDeCarga ? 'No se pudo cargar esta página' : 'No pudimos mostrar esta página'}
         </h2>
         <p style={{ margin: '0 0 14px', color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
-          {versionNueva
-            ? 'Actualizamos la aplicación mientras la tenías abierta. Recarga la página para continuar; tus datos no se perdieron.'
+          {errorDeCarga
+            ? 'Puede que hayamos publicado una versión nueva mientras la tenías abierta o que se haya cortado la conexión. Recarga la página para continuar; tus datos no se perdieron.'
             : 'Ocurrió un error inesperado. Tus datos no se perdieron. Intenta de nuevo o vuelve al inicio.'}
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
