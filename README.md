@@ -10,6 +10,8 @@ Original thesis title (Spanish): *Sistema de visión artificial para cuantificar
 
 [Watch the video](https://youtu.be/s2XlFHYBuXA) | [Read the final report (Spanish, PDF)](docs/PixelRust_final_report_ES.pdf) | [Live web app](https://computer-vision-corrosion-steel.vercel.app) | [Try the read-only demo](#live-demo) | [Results](#results) | [Architecture](#architecture)
 
+**Try it:** open the [live web app](https://computer-vision-corrosion-steel.vercel.app) and press **Ver demo**, or sign in with `demo@example.com` / `PixelRustDemo2026` (read-only).
+
 ## Overview
 
 Corrosion inspection of metal surfaces is usually visual and subjective: two inspectors can disagree on how much of a surface is affected, and comparing a plate with itself a month later is hard. PixelRust supports that inspection with an image-based estimate. A semantic segmentation model (a neural network that labels every pixel of an image) classifies each pixel as rust or not rust, and the rust area is divided by the area of the plate.
