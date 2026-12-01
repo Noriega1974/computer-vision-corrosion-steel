@@ -1,37 +1,25 @@
-"""
-Camino U-Net v9 de la Lambda de inferencia (MODEL_TYPE=unet).
+"""U-Net path of the inference Lambda (MODEL_TYPE=unet).
 
-Contrato de salida: el MISMO que ya consumen la web y el móvil
-(`detecciones`, `mascaras`, `area_corroida_pct`, `confianza_promedio`), pero
-la U-Net es segmentación SEMÁNTICA: no hay instancias ni cajas ni confianza
-por detección. Se emulan así (decisión documentada en docs/runbook_unet.md):
+Output contract: the SAME one the web and mobile apps consume (`detecciones`, `mascaras`,
+`area_corroida_pct`, `confianza_promedio`). The U-Net is SEMANTIC segmentation (no instances, boxes
+or per-detection confidence), so they are emulated (see docs/runbook_unet.md):
 
-  * una "pseudo-detección" por componente conexa de la máscara (>= MIN_AREA_PX
-    píxeles; las UNET_MAX_COMPONENTS más grandes);
-  * `detecciones[i]` = caja que envuelve la componente (x, y = centro; w, h),
-    `confianza` = media de la probabilidad sigmoide sobre los píxeles de la
-    componente, `clase` = "corrosion";
-  * `mascaras[i]` = contorno externo de la componente, simplificado, en
-    coordenadas normalizadas [0, 1] de la FOTO (no del lienzo de 1024);
-  * `area_corroida_pct` = píxeles de la máscara completa (umbral 0.5) sobre
-    el área de la foto reescalada (sin el relleno del lienzo). Mismo
-    significado que con YOLO: % de la foto cubierto por la unión de
-    corrosión, sin doble conteo. Cuenta TODA la máscara, también las
-    manchas menores a MIN_AREA_PX que no se dibujan. Con la máscara de la
-    placa (separador, placa_model.py) la base pasa a ser la placa: ver
-    `postprocesar`;
-  * `confianza_promedio` = media de `confianza` de las pseudo-detecciones
-    (igual que YOLO: media de las confianzas de lo que se devuelve).
+* one pseudo-detection per connected component of the mask (>= MIN_AREA_PX pixels; the
+  UNET_MAX_COMPONENTS largest);
+* `detecciones[i]` = bounding box of the component (x, y = center; w, h), `confianza` = mean
+  sigmoid probability over its pixels, `clase` = "corrosion";
+* `mascaras[i]` = simplified external contour, normalized [0, 1] to the PHOTO (not the 1024 canvas);
+* `area_corroida_pct` = pixels of the full mask (threshold 0.5) over the rescaled photo area (no
+  canvas padding), counting small blobs that are not drawn. With a plate mask the base becomes
+  the plate: see `postprocesar`;
+* `confianza_promedio` = mean `confianza` of the pseudo-detections.
 
-Preprocesamiento idéntico a 4_corrida3/scripts/method_unet.py y a
-3_modelo_galvanizado/colab_v9_unet_train/train_sem.py: lado largo a 1024 con
-PIL BOX, lienzo 1024x1024 con la foto arriba-izquierda y relleno PAD_RGB,
-normalización ImageNet. No se recorta la placa (ROI) como hace el
-autoetiquetado: producción recibe la foto tal cual (la métrica 0,694 del
-test es sin recorte).
+Preprocessing matches 4_corrida3/scripts/method_unet.py and the training script train_sem.py:
+long side to 1024 with PIL BOX, 1024x1024 canvas with the photo top-left and PAD_RGB padding,
+ImageNet normalization. The plate is not cropped (no ROI): production receives the photo as is.
 
-El modelo lo descarga model_store.py (MODEL_BUCKET / MODEL_KEY) y la sesión
-se reutiliza mientras viva el contenedor.
+model_store.py downloads the model (MODEL_BUCKET / MODEL_KEY); the session is reused while the
+container lives.
 """
 from __future__ import annotations
 
@@ -47,33 +35,30 @@ import placa_model
 
 logger = logging.getLogger()
 
-SIZE = 1024                      # lienzo de entrenamiento (train_sem.py)
-PAD_RGB = (124, 116, 104)        # relleno del lienzo (train_sem.py)
+SIZE = 1024  # training canvas (train_sem.py)
+PAD_RGB = (124, 116, 104)  # canvas padding (train_sem.py)
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32).reshape(1, 1, 3)
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32).reshape(1, 1, 3)
 
 
 def configuracion() -> dict:
-    """Parámetros desde variables de entorno (se leen en cada llamada para
-    poder cambiarlos en pruebas)."""
+    """Parameters from environment variables (read on every call so tests can change them)."""
     e = os.environ
     return {
         "umbral": float(e.get("UNET_THRESHOLD", "0.5")),
         "min_area_px": int(e.get("UNET_MIN_AREA_PX", "25")),
         "max_componentes": int(e.get("UNET_MAX_COMPONENTS", "100")),
-        # Tope de vértices en TODA la respuesta. Cada punto cuesta ~30 bytes
-        # en DynamoDB (límite de 400 KB por ítem) y la lista de mediciones
-        # devuelve `mascaras` completas al cliente (límite de 6 MB).
+        # Vertex cap for the WHOLE response. Each point costs ~30 bytes in DynamoDB (400 KB item limit) and
+        # the measurements list returns the full `mascaras` to the client (6 MB limit).
         "max_puntos": int(e.get("UNET_MAX_POINTS", "2000")),
         "eps_px": float(e.get("UNET_SIMPLIFY_EPS_PX", "1.0")),
     }
 
 
-# ── Pre / post procesamiento ─────────────────────────────────────────────────
+# ── Pre / post processing ──
 
 def preparar_entrada(imagen: Image.Image) -> tuple[np.ndarray, int, int]:
-    """Imagen PIL RGB -> tensor (1,3,SIZE,SIZE) float32 + (w, h) de la foto
-    reescalada dentro del lienzo. Idéntico a method_unet.unet_mask."""
+    """PIL RGB image -> (1,3,SIZE,SIZE) float32 tensor + (w, h) of the photo rescaled inside the canvas. Same as method_unet.unet_mask."""
     W, H = imagen.size
     s = SIZE / max(W, H)
     w, h = max(1, round(W * s)), max(1, round(H * s))
@@ -101,18 +86,14 @@ def _poligono_caja(x0: int, y0: int, x1: int, y1: int, w: int, h: int) -> list[d
 
 def postprocesar(prob: np.ndarray, w: int, h: int, cfg: dict | None = None,
                  placa: np.ndarray | None = None) -> dict:
-    """Mapa de probabilidades (SIZE,SIZE) -> dict con el contrato de la API.
-    `w`, `h`: tamaño de la foto dentro del lienzo (se ignora el relleno).
+    """Probability map (SIZE,SIZE) -> dict with the API contract. `w`, `h`: photo size inside the canvas
+    (padding ignored).
 
-    `placa` (opcional): máscara bool de la placa (separador, cualquier
-    resolución). Con ella `area_corroida_pct` = corrosión DENTRO de la placa /
-    píxeles de la placa, y se agrega `area_corroida_pct_foto` con el % de
-    siempre sobre la foto. La intersección se hace en la resolución de la
-    máscara de la U-Net (la placa se remuestrea a (w, h) por vecino más
-    cercano): es la resolución a la que la U-Net decide cada píxel, no cuesta
-    remuestrear la máscara a los megapíxeles de la foto y los bordes de la
-    placa (que sale de un lienzo de 512) no ganan precisión al subirla.
-    Sin `placa` el resultado es idéntico al de siempre.
+    `placa` (optional): bool plate mask (separator, any resolution). With it `area_corroida_pct` =
+    corrosion INSIDE the plate / plate pixels, and `area_corroida_pct_foto` carries the usual % over
+    the photo. The intersection runs at the U-Net mask resolution (the plate is resampled to (w, h)
+    by nearest neighbor): that is where the U-Net decides each pixel, and the plate edges (from a 512
+    canvas) gain no precision at photo megapixels. Without `placa` the result is the usual one.
     """
     cfg = cfg or configuracion()
     region = np.ascontiguousarray(prob[:h, :w])
@@ -154,7 +135,7 @@ def postprocesar(prob: np.ndarray, w: int, h: int, cfg: dict | None = None,
                 "clase": "corrosion",
             })
             if len(poli) >= 3:
-                # +0.5: el píxel i cubre [i, i+1) -> su centro es i + 0.5.
+                # +0.5: pixel i covers [i, i+1), so its center is i + 0.5.
                 puntos = [
                     {"x": round(min(1.0, (float(px) + 0.5) / w), 4),
                      "y": round(min(1.0, (float(py) + 0.5) / h), 4)}
@@ -177,9 +158,7 @@ def postprocesar(prob: np.ndarray, w: int, h: int, cfg: dict | None = None,
 
 
 def inferir(imagen: Image.Image, sesion, placa: np.ndarray | None = None) -> tuple[dict, int]:
-    """Foto PIL -> (dict del contrato sin `nivel_corrosion`, onnx_ms). El
-    handler calcula el nivel con la misma función que usa YOLO. `placa`: ver
-    `postprocesar`."""
+    """Photo -> (contract dict without `nivel_corrosion`, onnx_ms). The handler computes the level with the same function as YOLO. `placa`: see `postprocesar`."""
     x, w, h = preparar_entrada(imagen)
     t0 = time.perf_counter()
     logits = sesion.run(None, {sesion.get_inputs()[0].name: x})[0]

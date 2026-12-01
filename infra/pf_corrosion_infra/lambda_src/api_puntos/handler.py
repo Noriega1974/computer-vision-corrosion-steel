@@ -1,54 +1,25 @@
-"""
-pf-corrosion - Lambda CRUD de bloques.
+"""pf-corrosion blocks CRUD Lambda.
 
-Almacenamiento: tabla `bloques`; las mediciones viven en la tabla fusionada
-puntos+mediciones con sort key "MED#{timestamp}" (ver lambda_src/api_mediciones
-y lambda_src/inference). Solo se consulta esa tabla para contar mediciones.
+Storage: `bloques` table. Measurements live in the merged points+measurements table (sort key
+"MED#{timestamp}"); it is only queried here to count them. A block is the monitoring point:
+company -> block -> measurement, one level, with coordinates, city, department, structure type.
 
-Rutas:
-  GET    /bloques                 → listar bloques de la empresa del caller (super_admin: todos,
-                                    o los de ?empresa_id=); cada uno con cantidad_mediciones
-  POST   /bloques                 → crear bloque (tecnico/admin/super_admin; super_admin debe
-                                    mandar empresa_id, tecnico/admin quedan forzados a la suya);
-                                    requiere coordenadas, ciudad y departamento -- el bloque
-                                    absorbió el rol del punto viejo como entidad que lleva
-                                    mediciones (ver POST /medicion en lambda_src/inference)
-  PUT    /bloques/{id_bloque}     → editar nombre/descripcion/activo/coordenadas/ciudad/
-                                    departamento/tipo_estructura/grosor_mm (solo super_admin o
-                                    admin de esa empresa -- tecnico crea pero no edita)
-  DELETE /bloques/{id_bloque}     → eliminar (solo super_admin o admin de esa empresa; 409 si
-                                    tiene mediciones -- tecnico no puede borrar)
-  POST   /bloques/{id}/portada/upload-url → POST prefirmado de S3 para la foto del punto
-                                    (JPEG/PNG/WebP, máx. 5 MB); body {content_type}
-  PUT    /bloques/{id}/portada    → fija `portada_key` (la de upload-url) y borra la anterior
-  DELETE /bloques/{id}/portada    → quita la foto del punto (atributo + objeto en S3)
-                                    Las tres: super_admin cualquier punto; admin y tecnico solo
-                                    los de su empresa; cliente 403. GET /bloques devuelve
-                                    `portada_url` (GET prefirmado, 15 min) cuando hay portada.
+Routes:
+GET    /bloques                    list the caller's company blocks (super_admin: all, or ?empresa_id=),
+                                   each with cantidad_mediciones
+POST   /bloques                    create (tecnico/admin/super_admin); requires coordinates, city, department
+PUT    /bloques/{id_bloque}        edit (super_admin or admin of that company)
+DELETE /bloques/{id_bloque}        delete (super_admin or admin of that company; 409 if it has measurements)
+POST   /bloques/{id}/portada/upload-url  presigned S3 POST for the cover photo (JPEG/PNG/WebP, max 5 MB)
+PUT|DELETE /bloques/{id}/portada   set / remove the cover (super_admin any; admin and tecnico their own company)
 
-Bloques: jerarquía de UN nivel, empresa → bloque → medición, sin
-anidamiento. Un bloque es una "carpeta" dentro de una empresa (tabla
-`bloques`, GSI `empresa_id-index`). Al crear un bloque se deja un marcador
-vacío `empresas/{empresa_id}/{id_bloque}/` en el bucket de imágenes — es
-solo cosmético (hace visible la carpeta en la consola), el ítem en
-DynamoDB es la fuente de verdad.
+Creating a block also leaves an empty `empresas/{empresa_id}/{id_bloque}/` marker in the image
+bucket (cosmetic; DynamoDB is the source of truth). `tipo_material` is a company property
+(see api_usuarios), not a block one.
 
-Fusión punto→bloque: el bloque absorbió el rol del punto viejo como
-entidad que lleva coordenadas y mediciones (POST /medicion en
-lambda_src/inference ya no crea ni referencia ningún punto, solo un
-bloque existente). Por eso POST/PUT /bloques ahora también aceptan
-`coordenadas`, `ciudad`, `departamento` y `tipo_estructura`.
-`tipo_material` NO vive acá -- es propiedad de la zona/empresa completa
-(ver POST/PUT /empresas en api_usuarios/handler.py), no de cada punto por
-separado. Las rutas /puntos del sistema original (y /puntos/buscar) fueron
-eliminadas: no tenían consumidor tras esta fusión.
-
-RBAC multi-empresa: `empresa_id` de un bloque nuevo se resuelve SIEMPRE del
-usuario autenticado (`_usuario_actual`, replicado de api_usuarios/handler.py
--- no hay módulo compartido entre lambdas, ver README), nunca de un campo del
-body, EXCEPTO para super_admin (que no tiene empresa_id propio): en ese caso
-`empresa_id` es obligatorio en el body y se valida contra la tabla
-`empresas`.
+RBAC: a new block's `empresa_id` always comes from the authenticated user (`_usuario_actual`,
+copied from api_usuarios/handler.py; no shared module between lambdas), never from the body,
+except for super_admin, who must send it and it is validated against `empresas`.
 """
 import json
 import logging
@@ -78,24 +49,24 @@ tabla = dynamodb.Table(TABLA_PUNTOS)
 tabla_usuarios = dynamodb.Table(TABLA_USUARIOS)
 tabla_empresas = dynamodb.Table(TABLA_EMPRESAS)
 tabla_bloques = dynamodb.Table(TABLA_BLOQUES)
-# Solo para dejar el marcador `empresas/{empresa_id}/{id_bloque}/` al crear
-# un bloque (grant acotado a PutObject bajo ese prefijo, ver CorriaComputeStack).
-# También firma el POST/GET de la portada (`empresas/{e}/{b}/portada/*`): firma v4.
+# Only to leave the `empresas/{empresa_id}/{id_bloque}/` marker when creating a block (grant limited to
+# PutObject under that prefix, see CorriaComputeStack). Also signs the cover POST/GET
+# (`empresas/{e}/{b}/portada/*`): SigV4.
 s3 = boto3.client("s3", region_name=REGION, config=Config(signature_version="s3v4"))
 
-# Foto de portada del punto: solo imágenes, máx. 5 MB, subida directa a S3.
+# Point cover photo: images only, max 5 MB, direct S3 upload.
 PORTADA_MAX_BYTES = 5 * 1024 * 1024
-EXPIRA_SUBIDA_S = 600       # vigencia del POST prefirmado
-EXPIRA_LECTURA_S = 900      # vigencia del GET prefirmado de la portada
+EXPIRA_SUBIDA_S = 600  # presigned POST validity
+EXPIRA_LECTURA_S = 900  # presigned cover GET validity
 EXTENSIONES_IMAGEN = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 _EXT_PORTADA = "|".join(EXTENSIONES_IMAGEN.values())
 _CLAVE_PORTADA = re.compile(rf"^empresas/[^/]+/[^/]+/portada/[0-9a-f-]{{36}}\.({_EXT_PORTADA})$")
 
 
-# ── Helpers ──────────────────────────────────────────────────────────────────
+# ── Helpers ──
 
 def floats_to_decimal(obj):
-    """Convierte recursivamente floats a Decimal para compatibilidad con DynamoDB."""
+    """Recursively convert floats to Decimal for DynamoDB."""
     if isinstance(obj, list):
         return [floats_to_decimal(x) for x in obj]
     elif isinstance(obj, dict):
@@ -106,7 +77,7 @@ def floats_to_decimal(obj):
 
 
 class DecimalEncoder(json.JSONEncoder):
-    """Convierte Decimal a float al serializar la respuesta JSON para el cliente."""
+    """Convert Decimal to float when serializing the JSON response."""
     def default(self, obj):
         if isinstance(obj, Decimal):
             return float(obj)
@@ -114,7 +85,7 @@ class DecimalEncoder(json.JSONEncoder):
 
 
 def _respuesta(codigo: int, cuerpo) -> dict:
-    """`cuerpo=None` → respuesta sin body (p. ej. 204 No Content)."""
+    """`cuerpo=None` -> response without a body (e.g. 204 No Content)."""
     return {
         "statusCode": codigo,
         "headers": {
@@ -126,19 +97,15 @@ def _respuesta(codigo: int, cuerpo) -> dict:
 
 
 def _claims(event: dict) -> dict:
-    """Extrae los claims del JWT desde el contexto del autorizador Cognito."""
+    """Claims of the JWT from the Cognito authorizer context."""
     return event.get("requestContext", {}).get("authorizer", {}).get("claims", {})
 
 
 def _resolver_usuario_actual(event: dict) -> dict | None:
-    """Resuelve el ítem completo (rol, empresa_id, id_usuario, ...) del
-    usuario autenticado a partir de `sub` (claim del JWT), vía el GSI
-    cognito-sub-index de la tabla `usuarios`. Necesario porque `id_usuario`
-    (PK, `USR-<uuid>` generado por la app) NO es el mismo valor que
-    `cognito_sub`. Replicado igual en api_usuarios/handler.py — no hay
-    módulo compartido entre lambdas en este proyecto (cada una es un asset
-    standalone para CDK), así que se duplica el helper en vez de extraer un
-    paquete compartido."""
+    """Full `usuarios` item (role, empresa_id, id_usuario, ...) of the caller, by JWT `sub`, via the
+    cognito-sub-index GSI. Needed because `id_usuario` is not `cognito_sub`. Same code as
+    api_usuarios/handler.py: each lambda is a standalone CDK asset, so the helper is duplicated.
+    """
     sub = _claims(event).get("sub", "")
     if not sub:
         return None
@@ -152,9 +119,7 @@ def _resolver_usuario_actual(event: dict) -> dict | None:
 
 
 def _usuario_actual(event: dict) -> dict | None:
-    """Memoiza `_resolver_usuario_actual` por invocación (en el propio event):
-    el gate de cuenta inactiva y la ruta llaman a esto en la misma petición y
-    así la tabla `usuarios` se lee una sola vez."""
+    """Memoize `_resolver_usuario_actual` per invocation (on the event) so `usuarios` is read once."""
     if not isinstance(event, dict):
         return _resolver_usuario_actual(event)
     if "_usuario_actual_cache" not in event:
@@ -162,20 +127,18 @@ def _usuario_actual(event: dict) -> dict | None:
     return event["_usuario_actual_cache"]
 
 
-# ── Cuenta o afiliación desactivada ──────────────────────────────────────────
-# Copia idéntica en api_mediciones, api_puntos e inference (no hay módulo
-# compartido entre lambdas): si cambia una, cambian las tres.
+# ── Deactivated account or affiliation ──
+# Same code in api_mediciones, api_puntos and inference (no shared module): keep the three in sync.
 
 MENSAJE_CUENTA_DESACTIVADA = "Tu cuenta está desactivada. Pide ayuda a un administrador"
 MENSAJE_AFILIACION_DESACTIVADA = "Tu afiliación está desactivada. Pide ayuda a un administrador"
 
 
 def _rechazo_cuenta_inactiva(creador: dict | None) -> dict | None:
-    """403 si el usuario (`activo=false`) o su afiliación (`activa=false`)
-    fue desactivado; None si puede continuar. super_admin y quien no tiene
-    registro quedan fuera: lo segundo lo resuelve cada ruta con su propio
-    chequeo de rol. Sin esto un token todavía vigente seguiría operando hasta
-    que Cognito lo expire."""
+    """403 if the user (`activo=false`) or their affiliation (`activa=false`) was deactivated, else
+    None. super_admin and users without a record are skipped (each route checks the role itself).
+    Without this, a still-valid token would keep working until Cognito expires it.
+    """
     if not creador or creador.get("rol") == "super_admin":
         return None
     if creador.get("activo") is False:
@@ -188,12 +151,10 @@ def _rechazo_cuenta_inactiva(creador: dict | None) -> dict | None:
     return None
 
 
-# ── Helpers de bloques ───────────────────────────────────────────────────────
+# ── Block helpers ──
 
 def _bloques_de_empresa(empresa_id: str | None) -> list[dict]:
-    """Todos los bloques de una empresa vía el GSI empresa_id-index.
-    Con empresa_id None (usuario sin empresa) devuelve lista vacía en vez de
-    consultar por vacío por accidente."""
+    """All blocks of a company via the empresa_id-index GSI. With empresa_id None (user without company) returns an empty list instead of querying an empty key."""
     if not empresa_id:
         return []
     items: list[dict] = []
@@ -210,7 +171,7 @@ def _bloques_de_empresa(empresa_id: str | None) -> list[dict]:
 
 
 def _todos_los_bloques() -> list[dict]:
-    """Scan completo de la tabla de bloques (solo super_admin sin filtro)."""
+    """Full scan of the blocks table (super_admin without filter only)."""
     items: list[dict] = []
     kwargs: dict = {}
     while True:
@@ -222,11 +183,9 @@ def _todos_los_bloques() -> list[dict]:
 
 
 def _contar_mediciones_de_bloque(id_bloque: str) -> int:
-    """Cuenta las mediciones colgadas de un bloque. Tras la fusión
-    punto→bloque, `POST /medicion` escribe la medición con `id_punto =
-    id_bloque` (mismo atributo de siempre en la tabla fusionada, ahora con
-    forma BLQ-...) y `sk = "MED#{timestamp}"` -- eso es justo el PK+prefijo
-    de sk, así que esto es una Query directa por partición, no un scan."""
+    """Count the measurements of a block. `POST /medicion` writes them with `id_punto = id_bloque` and
+    `sk = "MED#{timestamp}"`, i.e. partition key + sk prefix, so this is a direct Query, not a scan.
+    """
     total = 0
     kwargs = dict(
         KeyConditionExpression=Key("id_punto").eq(id_bloque) & Key("sk").begins_with("MED#"),
@@ -241,8 +200,7 @@ def _contar_mediciones_de_bloque(id_bloque: str) -> int:
 
 
 def _nombre_bloque_repetido(empresa_id: str | None, nombre: str, excluir_id: str | None = None) -> bool:
-    """True si ya existe otro bloque con ese nombre (case-insensitive) en la
-    misma empresa. Mismo criterio que POST/PUT /empresas en api_usuarios."""
+    """True if another block with that name (case-insensitive) already exists in the same company. Same rule as POST/PUT /empresas in api_usuarios."""
     objetivo = nombre.strip().lower()
     return any(
         (b.get("nombre") or "").strip().lower() == objetivo and b.get("id_bloque") != excluir_id
@@ -251,8 +209,7 @@ def _nombre_bloque_repetido(empresa_id: str | None, nombre: str, excluir_id: str
 
 
 def _validar_coordenadas(coordenadas) -> tuple[int, str] | None:
-    """Valida `coordenadas` como `{lat, lng}` con ambos numéricos. Devuelve
-    (codigo_http, mensaje) si NO es válido, o None si está todo bien."""
+    """Validate `coordenadas` as `{lat, lng}` with both numeric. Returns (http_code, message) if invalid, else None."""
     if not isinstance(coordenadas, dict):
         return 400, "Marca la ubicación del punto en el mapa"
     lat, lng = coordenadas.get("lat"), coordenadas.get("lng")
@@ -262,9 +219,7 @@ def _validar_coordenadas(coordenadas) -> tuple[int, str] | None:
 
 
 def _crear_marcador_s3_bloque(empresa_id: str, id_bloque: str) -> None:
-    """Objeto vacío `empresas/{empresa_id}/{id_bloque}/` para que la carpeta
-    exista en S3 aunque todavía no tenga mediciones. No bloqueante: si S3
-    falla se loguea y se sigue, el ítem en DynamoDB es lo que manda."""
+    """Empty object `empresas/{empresa_id}/{id_bloque}/` so the folder exists in S3 before any measurement. Not blocking: on S3 failure it is logged and the DynamoDB item governs."""
     try:
         s3.put_object(Bucket=BUCKET_NAME, Key=f"empresas/{empresa_id}/{id_bloque}/", Body=b"")
     except Exception as e:
@@ -272,8 +227,7 @@ def _crear_marcador_s3_bloque(empresa_id: str, id_bloque: str) -> None:
 
 
 def _puede_gestionar_portada(creador: dict | None, bloque: dict) -> bool:
-    """super_admin: cualquier punto. admin y tecnico: solo los de su empresa.
-    cliente (o sin registro / sin empresa): nunca."""
+    """super_admin: any point. admin and tecnico: only their company. cliente (or no record / no company): never."""
     if not creador:
         return False
     rol = creador.get("rol")
@@ -284,7 +238,7 @@ def _puede_gestionar_portada(creador: dict | None, bloque: dict) -> bool:
 
 
 def _url_portada(clave: str | None) -> str | None:
-    """GET prefirmado de corta vigencia; None si no hay portada o falla la firma."""
+    """Short-lived presigned GET; None if there is no cover or signing fails."""
     if not clave:
         return None
     try:
@@ -297,7 +251,7 @@ def _url_portada(clave: str | None) -> str | None:
 
 
 def _con_portada_url(bloque: dict) -> dict:
-    """Copia del bloque con `portada_url` (si tiene `portada_key`)."""
+    """Copy of the block with `portada_url` (if it has `portada_key`)."""
     out = dict(bloque)
     url = _url_portada(bloque.get("portada_key"))
     if url:
@@ -306,8 +260,7 @@ def _con_portada_url(bloque: dict) -> dict:
 
 
 def _borrar_objeto(clave: str | None) -> None:
-    """Borrado best-effort de la portada anterior: el ítem en DynamoDB manda. Un
-    reintento; si sigue fallando deja una línea ERROR greppable (ORPHAN_S3)."""
+    """Best-effort delete of the previous cover: the DynamoDB item governs. One retry; on failure log a greppable ERROR line (ORPHAN_S3)."""
     if not clave:
         return
     error = None
@@ -321,8 +274,7 @@ def _borrar_objeto(clave: str | None) -> None:
 
 
 def _portada_upload_url(event: dict, bloque: dict) -> dict:
-    """POST /bloques/{id}/portada/upload-url -> POST prefirmado (clave, tipo y
-    tamaño fijados por la política; S3 rechaza lo demás)."""
+    """POST /bloques/{id}/portada/upload-url -> presigned POST (key, type and size fixed by the policy; S3 rejects the rest)."""
     try:
         body = json.loads(event.get("body") or "{}")
     except ValueError:
@@ -349,8 +301,7 @@ def _portada_upload_url(event: dict, bloque: dict) -> dict:
 
 
 def _portada_fijar(event: dict, bloque: dict) -> dict:
-    """PUT /bloques/{id}/portada: valida la clave (prefijo propio, formato y
-    existencia), la guarda y borra la portada anterior."""
+    """PUT /bloques/{id}/portada: validate the key (own prefix, format, existence), store it and delete the previous cover."""
     try:
         body = json.loads(event.get("body") or "{}")
     except ValueError:
@@ -378,7 +329,7 @@ def _portada_fijar(event: dict, bloque: dict) -> dict:
 
 
 def _portada_quitar(bloque: dict) -> dict:
-    """DELETE /bloques/{id}/portada: quita el atributo y el objeto."""
+    """DELETE /bloques/{id}/portada: remove the attribute and the object."""
     anterior = bloque.get("portada_key")
     if anterior:
         tabla_bloques.update_item(
@@ -389,20 +340,20 @@ def _portada_quitar(bloque: dict) -> dict:
     return _respuesta(200, _con_portada_url(tabla_bloques.get_item(Key={"id_bloque": bloque["id_bloque"]}).get("Item", {})))
 
 
-# ── Rutas /bloques ───────────────────────────────────────────────────────────
+# ── /bloques routes ──
 
 def _handle_bloques(event: dict, metodo: str, id_bloque: str | None) -> dict:
     creador = _usuario_actual(event)
     rol = creador.get("rol") if creador else None
 
-    # ── GET /bloques ─────────────────────────────────────────────────────
+    # ── GET /bloques ──
     if metodo == "GET" and not id_bloque:
         qp = event.get("queryStringParameters") or {}
         if rol == "super_admin":
             filtro_empresa = qp.get("empresa_id")
             bloques = _bloques_de_empresa(filtro_empresa) if filtro_empresa else _todos_los_bloques()
         else:
-            # Ver bloques de otra empresa es exclusivo de super_admin.
+            # Viewing another company's blocks is super_admin only.
             bloques = _bloques_de_empresa(creador.get("empresa_id") if creador else None)
         for b in bloques:
             b["cantidad_mediciones"] = _contar_mediciones_de_bloque(b["id_bloque"])
@@ -411,9 +362,8 @@ def _handle_bloques(event: dict, metodo: str, id_bloque: str | None) -> dict:
                 b["portada_url"] = url
         return _respuesta(200, {"bloques": bloques})
 
-    # Foto de portada: super_admin cualquier punto; admin y tecnico solo los de
-    # su empresa; cliente nunca (ver _puede_gestionar_portada). Va antes del
-    # bloqueo de PUT/DELETE de abajo, que es de edición/borrado del punto.
+    # Cover photo: super_admin any point; admin and tecnico their company; cliente never (see
+    # _puede_gestionar_portada). Before the PUT/DELETE block below, which is for editing/deleting the point.
     if id_bloque and event.get("resource", "").startswith("/bloques/{id_bloque}/portada"):
         bloque = tabla_bloques.get_item(Key={"id_bloque": id_bloque}).get("Item")
         if not bloque:
@@ -429,19 +379,14 @@ def _handle_bloques(event: dict, metodo: str, id_bloque: str | None) -> dict:
             return _portada_quitar(bloque)
         return _respuesta(405, {"error": "Esta acción no está disponible. Recarga la página e inténtalo de nuevo"})
 
-    # POST (crear un punto): también tecnico, además de admin/super_admin --
-    # pedido explícito del usuario ("en Puntos... esta sección sí le saldrá
-    # a admin y super_admin y técnico"). tecnico queda forzado a su propia
-    # empresa igual que admin (ver más abajo, rama `else` de empresa_id) --
-    # nunca puede elegir otra.
+    # POST (create a point): tecnico too, besides admin/super_admin. tecnico is forced to their own company like admin (see the `else` branch of empresa_id below).
     if metodo == "POST" and not id_bloque and rol not in ("tecnico", "admin", "super_admin"):
         return _respuesta(403, {"error": "No tienes permiso para crear puntos. Pide ayuda a un administrador"})
-    # PUT/DELETE (editar/eliminar un punto ya existente): solo admin/
-    # super_admin -- tecnico puede crear pero no modificar ni borrar.
+    # PUT/DELETE (edit/delete an existing point): admin/super_admin only; tecnico can create but not modify or delete.
     if metodo in ("PUT", "DELETE") and rol not in ("admin", "super_admin"):
         return _respuesta(403, {"error": "Solo los administradores pueden editar o eliminar puntos. Pide ayuda a un administrador"})
 
-    # ── POST /bloques ────────────────────────────────────────────────────
+    # ── POST /bloques ──
     if metodo == "POST" and not id_bloque:
         body = json.loads(event.get("body") or "{}")
         nombre = body.get("nombre")
@@ -452,9 +397,7 @@ def _handle_bloques(event: dict, metodo: str, id_bloque: str | None) -> dict:
         if descripcion is not None and not isinstance(descripcion, str):
             return _respuesta(400, {"error": "La descripción debe ser un texto. Corrígela e inténtalo de nuevo"})
 
-        # coordenadas/ciudad/departamento: requeridos -- el bloque absorbió
-        # el rol del punto viejo como entidad que lleva mediciones, y sin
-        # coordenadas un punto de monitoreo no tiene sentido.
+        # coordenadas/ciudad/departamento: required; a monitoring point makes no sense without coordinates.
         error_coords = _validar_coordenadas(body.get("coordenadas"))
         if error_coords:
             return _respuesta(error_coords[0], {"error": error_coords[1]})
@@ -470,23 +413,19 @@ def _handle_bloques(event: dict, metodo: str, id_bloque: str | None) -> dict:
             return _respuesta(400, {"error": "Indica el departamento del punto"})
         departamento = departamento.strip()
 
-        # tipo_estructura: opcional, texto libre -- mismo criterio que tenía
-        # POST /puntos (sin validar contra una lista fija). tipo_material NO
-        # va acá: es propiedad de la zona/empresa completa (POST /empresas),
-        # no de cada punto individual.
+        # tipo_estructura: optional free text (not validated against a fixed list). tipo_material is not
+        # here: it is a company/zone property (POST /empresas).
         tipo_estructura = body.get("tipo_estructura")
         if tipo_estructura is not None and not isinstance(tipo_estructura, str):
             return _respuesta(400, {"error": "El tipo de estructura debe ser un texto. Corrígelo e inténtalo de nuevo"})
 
-        # grosor_mm: opcional, numérico -- mismo campo que tenía el punto
-        # original (sistema fuente), recuperado a pedido del usuario.
+        # grosor_mm: optional, numeric.
         grosor_mm = body.get("grosor_mm")
         if grosor_mm is not None and (not isinstance(grosor_mm, (int, float)) or isinstance(grosor_mm, bool)):
             return _respuesta(400, {"error": "El grosor debe ser un número en milímetros. Corrígelo e inténtalo de nuevo"})
 
-        # empresa_id: SOLO super_admin lo manda (y es obligatorio para él),
-        # validado contra la tabla empresas — mismo patrón que POST /usuarios
-        # y POST /puntos. Para admin se fuerza al suyo, nunca del body.
+        # empresa_id: ONLY super_admin sends it (and it is required for them), validated against `empresas`,
+        # same pattern as POST /usuarios. For admin it is forced to their own, never from the body.
         if rol == "super_admin":
             empresa_id = body.get("empresa_id")
             if not empresa_id:
@@ -519,17 +458,16 @@ def _handle_bloques(event: dict, metodo: str, id_bloque: str | None) -> dict:
             item["tipo_estructura"] = tipo_estructura
         if grosor_mm is not None:
             item["grosor_mm"] = grosor_mm
-        # Foto fija del nombre del creador (mismo patrón que puntos/mediciones:
-        # sigue siendo legible aunque la cuenta se borre después).
+        # Frozen creator name (stays readable if the account is deleted later).
         if creador.get("nombre"):
             item["creado_por_nombre"] = creador.get("nombre")
-        # lat/lng vienen como float desde el frontend — DynamoDB requiere Decimal.
+        # lat/lng arrive as float from the frontend; DynamoDB requires Decimal.
         item = floats_to_decimal(item)
         tabla_bloques.put_item(Item=item)
         _crear_marcador_s3_bloque(empresa_id, id_bloque_nuevo)
         return _respuesta(201, item)
 
-    # PUT/DELETE necesitan el bloque y el chequeo de alcance por empresa.
+    # PUT/DELETE need the block and the company-scope check.
     if not id_bloque:
         return _respuesta(405, {"error": "Esta acción no está disponible. Recarga la página e inténtalo de nuevo"})
     bloque = tabla_bloques.get_item(Key={"id_bloque": id_bloque}).get("Item")
@@ -538,7 +476,7 @@ def _handle_bloques(event: dict, metodo: str, id_bloque: str | None) -> dict:
     if rol != "super_admin" and bloque.get("empresa_id") != creador.get("empresa_id"):
         return _respuesta(403, {"error": "No puedes modificar puntos de otra zona"})
 
-    # ── PUT /bloques/{id_bloque} ─────────────────────────────────────────
+    # ── PUT /bloques/{id_bloque} ──
     if metodo == "PUT":
         body = json.loads(event.get("body") or "{}")
         nombre = body.get("nombre")
@@ -573,10 +511,8 @@ def _handle_bloques(event: dict, metodo: str, id_bloque: str | None) -> dict:
             if not isinstance(activo, bool):
                 return _respuesta(400, {"error": "No se pudo cambiar el estado del punto. Recarga la página e inténtalo de nuevo"})
             campos["activo"] = activo
-        # coordenadas/ciudad/departamento/tipo_estructura: opcionales en PUT
-        # (a diferencia de POST, donde son requeridos) -- un bloque ya
-        # existente puede editarse campo por campo. tipo_material NO va acá
-        # (ver PUT /empresas/{id_empresa}, es propiedad de la zona).
+        # coordenadas/ciudad/departamento/tipo_estructura are optional in PUT (required in POST): an existing
+        # block can be edited field by field. tipo_material is not here (company property).
         if coordenadas is not None:
             error_coords = _validar_coordenadas(coordenadas)
             if error_coords:
@@ -601,7 +537,7 @@ def _handle_bloques(event: dict, metodo: str, id_bloque: str | None) -> dict:
 
         expr = "SET " + ", ".join(f"#{k} = :{k}" for k in campos)
         nombres = {f"#{k}": k for k in campos}
-        # lat/lng vienen como float desde el frontend — DynamoDB requiere Decimal.
+        # lat/lng arrive as float from the frontend; DynamoDB requires Decimal.
         valores = floats_to_decimal({f":{k}": v for k, v in campos.items()})
         tabla_bloques.update_item(
             Key={"id_bloque": id_bloque},
@@ -611,25 +547,21 @@ def _handle_bloques(event: dict, metodo: str, id_bloque: str | None) -> dict:
         )
         return _respuesta(200, _con_portada_url(tabla_bloques.get_item(Key={"id_bloque": id_bloque}).get("Item", {})))
 
-    # ── DELETE /bloques/{id_bloque} ──────────────────────────────────────
+    # ── DELETE /bloques/{id_bloque} ──
     if metodo == "DELETE":
-        # Borrar un bloque con mediciones adentro las dejaría apuntando a un
-        # bloque_id inexistente (huérfanas). Bloqueamos en vez de borrar en
-        # cascada.
+        # Deleting a block that has measurements would leave them pointing to a missing block_id (orphans). Block instead of cascading.
         if _contar_mediciones_de_bloque(id_bloque) > 0:
             return _respuesta(409, {"error": "No se puede eliminar el punto porque tiene mediciones. Elimina o mueve primero sus mediciones"})
-        # El marcador `empresas/{e}/{b}/` se borra ANTES que el ítem y sin
-        # best-effort (como el borrado de zona): si S3 falla se responde 500 con
-        # el punto intacto y el reintento funciona; al revés, el reintento daría
-        # 404 y el marcador quedaría huérfano para siempre.
+        # The `empresas/{e}/{b}/` marker is deleted BEFORE the item and not best-effort (like zone delete):
+        # if S3 fails the response is 500 with the point intact and a retry works; the other way round, a
+        # retry would get 404 and the marker would stay orphaned forever.
         empresa_marcador = bloque.get("empresa_id")
         if empresa_marcador:
             s3.delete_object(Bucket=BUCKET_NAME, Key=f"empresas/{empresa_marcador}/{id_bloque}/")
         tabla_bloques.delete_item(Key={"id_bloque": id_bloque})
-        # Carrera: el conteo de arriba y las altas de mediciones (otra Lambda,
-        # otra tabla) no son atómicos. Se vuelve a contar YA borrado el punto:
-        # si entró una medición en el medio, se restaura el punto (solo si
-        # sigue sin existir) y se responde el mismo 409.
+        # Race: the count above and measurement inserts (another Lambda, another table) are not atomic.
+        # Count again once the point is deleted: if one slipped in, restore the point (only if still
+        # absent) and return the same 409.
         if _contar_mediciones_de_bloque(id_bloque) > 0:
             try:
                 tabla_bloques.put_item(Item=bloque, ConditionExpression="attribute_not_exists(id_bloque)")
@@ -644,7 +576,7 @@ def _handle_bloques(event: dict, metodo: str, id_bloque: str | None) -> dict:
     return _respuesta(405, {"error": "Esta acción no está disponible. Recarga la página e inténtalo de nuevo"})
 
 
-# ── Handler principal ────────────────────────────────────────────────────────
+# ── Main handler ──
 
 def lambda_handler(event: dict, context) -> dict:
     metodo = event.get("httpMethod", "")
@@ -656,7 +588,7 @@ def lambda_handler(event: dict, context) -> dict:
         if rechazo:
             return rechazo
 
-        # ── /bloques y /bloques/{id_bloque} — misma Lambda, rutas aparte ─────
+        # ── /bloques and /bloques/{id_bloque}: same Lambda, separate routes ──
         if resource.startswith("/bloques"):
             return _handle_bloques(event, metodo, path_params.get("id_bloque"))
 

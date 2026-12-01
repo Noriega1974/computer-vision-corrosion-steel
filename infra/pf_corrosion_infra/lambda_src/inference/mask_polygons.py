@@ -1,33 +1,27 @@
-"""
-Máscara binaria -> componentes conexas -> polígonos, solo con numpy.
+"""Binary mask -> connected components -> polygons, with numpy only.
 
-La capa de la Lambda solo trae numpy, Pillow y onnxruntime. OpenCV
-(`findContours`) no cabe: opencv-python-headless descomprimido pesa ~136 MB y
-la capa actual ya ocupa ~131 MB contra el límite de 250 MB de Lambda. Por eso
-este módulo reimplementa lo mínimo que hace `method_unet.py` con cv2:
+The Lambda layer only has numpy, Pillow and onnxruntime. OpenCV does not fit: opencv-python-headless
+unzipped is ~136 MB and the layer already takes ~131 MB of Lambda's 250 MB limit. So this module
+reimplements the minimum that method_unet.py does with cv2:
 
-  * componentes conexas con conectividad 8 (cv2.connectedComponents),
-    por corridas (runs) de píxeles + union-find: O(corridas), no O(píxeles);
-  * contorno externo de cada componente (cv2.findContours, RETR_EXTERNAL),
-    por seguimiento de borde de Moore;
-  * simplificación Ramer-Douglas-Peucker (cv2.approxPolyDP).
+* 8-connected components (cv2.connectedComponents) via pixel runs + union-find: O(runs), not O(pixels);
+* external contour of each component (cv2.findContours, RETR_EXTERNAL) via Moore boundary tracing;
+* Ramer-Douglas-Peucker simplification (cv2.approxPolyDP).
 
-No importa boto3, PIL ni onnxruntime: se puede probar aislado.
+Imports no boto3, PIL or onnxruntime, so it can be tested in isolation.
 """
 from __future__ import annotations
 
 import numpy as np
 
-# Direcciones en sentido horario (coordenadas de imagen, y hacia abajo):
-# E, SE, S, SO, O, NO, N, NE.
+# Clockwise directions (image coordinates, y down): E, SE, S, SW, W, NW, N, NE.
 _DX = (1, 1, 0, -1, -1, -1, 0, 1)
 _DY = (0, 1, 1, 1, 0, -1, -1, -1)
 _INDICE_DIR = {(dx, dy): i for i, (dx, dy) in enumerate(zip(_DX, _DY))}
 
 
 def _corridas(mascara: np.ndarray):
-    """Corridas horizontales de True. Devuelve (y, inicio, fin_exclusivo),
-    ordenadas por fila y luego por columna."""
+    """Horizontal runs of True: (y, start, end_exclusive), sorted by row then column."""
     alto, ancho = mascara.shape
     relleno = np.zeros((alto, ancho + 2), dtype=np.int8)
     relleno[:, 1:-1] = mascara
@@ -45,17 +39,14 @@ def _raiz(padre: list[int], i: int) -> int:
 
 
 def _etiquetar_corridas(mascara: np.ndarray):
-    """Une las corridas de `mascara` en componentes (8-conectividad).
-    Devuelve (ys, ini, fin, etiqueta, primera, ncomp): `etiqueta[k]` es la
-    componente de la corrida k y `primera[c]` el índice de la primera corrida
-    (arriba-izquierda) de la componente c. None si no hay píxeles."""
+    """Join the runs of `mascara` into components (8-connectivity). Returns (ys, ini, fin, etiqueta, primera, ncomp): `etiqueta[k]` is the component of run k and `primera[c]` the index of the first (top-left) run of component c. None if there are no pixels."""
     alto, _ = mascara.shape
     ys, ini, fin = _corridas(mascara)
     n = len(ys)
     if n == 0:
         return None
 
-    # Índice del primer run de cada fila (ys está ordenado).
+    # Index of the first run of each row (ys is sorted).
     inicio_fila = np.searchsorted(ys, np.arange(alto + 1)).tolist()
     ini_l, fin_l = ini.tolist(), fin.tolist()
 
@@ -64,8 +55,7 @@ def _etiquetar_corridas(mascara: np.ndarray):
         i, i_fin = inicio_fila[fila], inicio_fila[fila + 1]
         j, j_fin = inicio_fila[fila + 1], inicio_fila[fila + 2]
         while i < i_fin and j < j_fin:
-            # 8-conectividad: [ini_i, fin_i) y [ini_j, fin_j) se tocan
-            # (incluso en diagonal) si ini_i <= fin_j y ini_j <= fin_i.
+            # 8-connectivity: [ini_i, fin_i) and [ini_j, fin_j) touch (even diagonally) if ini_i <= fin_j and ini_j <= fin_i.
             if ini_l[i] <= fin_l[j] and ini_l[j] <= fin_l[i]:
                 ri, rj = _raiz(padre, i), _raiz(padre, j)
                 if ri != rj:
@@ -76,16 +66,13 @@ def _etiquetar_corridas(mascara: np.ndarray):
                 j += 1
 
     raices = np.array([_raiz(padre, k) for k in range(n)])
-    # np.unique devuelve (valores, primer_índice, inverso): el primer índice
-    # de cada raíz es el primer run (arriba-izquierda) de su componente.
+    # np.unique returns (values, first_index, inverse): the first index of each root is the first (top-left) run of its component.
     _, primera, etiqueta = np.unique(raices, return_index=True, return_inverse=True)
     return ys, ini, fin, etiqueta.ravel(), primera, len(primera)
 
 
 def componente_mayor(mascara: np.ndarray) -> np.ndarray:
-    """Máscara (bool HxW) con solo la componente conexa (8-conectividad) de
-    mayor área; vacía si `mascara` no tiene píxeles. En empate gana la que
-    aparece primero (arriba-izquierda)."""
+    """Mask (bool HxW) with only the largest 8-connected component; empty if `mascara` has no pixels. Ties go to the first one (top-left)."""
     res = _etiquetar_corridas(mascara)
     if res is None:
         return np.zeros_like(mascara, dtype=bool)
@@ -93,7 +80,7 @@ def componente_mayor(mascara: np.ndarray) -> np.ndarray:
     area = np.bincount(etiqueta, weights=(fin - ini).astype(np.float64), minlength=ncomp)
     sel = etiqueta == int(np.argmax(area))
     alto, ancho = mascara.shape
-    # Diferencias por fila: +1 donde empieza una corrida, -1 donde termina.
+    # Per-row differences: +1 where a run starts, -1 where it ends.
     d = np.zeros((alto, ancho + 1), dtype=np.int8)
     d[ys[sel], ini[sel]] += 1
     d[ys[sel], fin[sel]] -= 1
@@ -101,12 +88,9 @@ def componente_mayor(mascara: np.ndarray) -> np.ndarray:
 
 
 def analizar_componentes(mascara: np.ndarray, probabilidad: np.ndarray) -> list[dict]:
-    """Componentes conexas (8-conectividad) de `mascara` (bool HxW).
-
-    Por componente devuelve: area (px), x0,y0,x1,y1 (caja, fin exclusivo),
-    prob_media (media de `probabilidad` sobre sus píxeles) e `inicio`
-    (x, y) = píxel más arriba y a la izquierda (siempre es borde).
-    Ordenadas de mayor a menor área.
+    """8-connected components of `mascara` (bool HxW), largest area first. Per component: area (px),
+    x0,y0,x1,y1 (box, exclusive end), prob_media (mean of `probabilidad` over its pixels) and `inicio`
+    (x, y) = top-left pixel (always on the border).
     """
     alto, _ = mascara.shape
     res = _etiquetar_corridas(mascara)
@@ -132,7 +116,7 @@ def analizar_componentes(mascara: np.ndarray, probabilidad: np.ndarray) -> list[
 
     comps = []
     for c in range(ncomp):
-        k = primera[c]  # primer run en orden fila-columna = arriba-izquierda
+        k = primera[c]  # first run in row-column order = top-left
         comps.append({
             "area": int(area[c]),
             "x0": int(x0[c]), "y0": int(y0[c]), "x1": int(x1[c]), "y1": int(y1[c]),
@@ -144,8 +128,7 @@ def analizar_componentes(mascara: np.ndarray, probabilidad: np.ndarray) -> list[
 
 
 def preparar_plano(mascara: np.ndarray) -> tuple[bytes, int]:
-    """Máscara con 1 px de borde de ceros, aplanada a bytes (acceso rápido
-    desde Python). Devuelve (bytes, ancho_con_borde)."""
+    """Mask with a 1 px zero border, flattened to bytes (fast access from Python). Returns (bytes, padded_width)."""
     alto, ancho = mascara.shape
     p = np.zeros((alto + 2, ancho + 2), dtype=np.uint8)
     p[1:-1, 1:-1] = mascara
@@ -153,12 +136,10 @@ def preparar_plano(mascara: np.ndarray) -> tuple[bytes, int]:
 
 
 def contorno_externo(plano: bytes, ancho_p: int, inicio: tuple[int, int]) -> np.ndarray:
-    """Borde externo (seguimiento de Moore) de la componente que contiene el
-    píxel `inicio` = (x, y), que debe ser su píxel más arriba y a la
-    izquierda. Devuelve (K, 2) de (x, y) en píxeles, en sentido horario."""
-    sx, sy = inicio[0] + 1, inicio[1] + 1  # coordenadas con borde
+    """Outer boundary (Moore tracing) of the component containing pixel `inicio` = (x, y), which must be its top-left pixel. Returns (K, 2) of (x, y) in pixels, clockwise."""
+    sx, sy = inicio[0] + 1, inicio[1] + 1  # coordinates with border
     cx, cy = sx, sy
-    b = 4  # el vecino oeste es fondo (es el más a la izquierda de su fila)
+    b = 4  # the west neighbor is background (it is the leftmost of its row)
     pts = [(cx, cy)]
     primero = None
     limite = 4 * len(plano) + 16
@@ -169,12 +150,12 @@ def contorno_externo(plano: bytes, ancho_p: int, inicio: tuple[int, int]) -> np.
             if plano[ny * ancho_p + nx]:
                 break
         else:
-            break  # píxel aislado
+            break  # isolated pixel
         if primero is None:
             primero = (nx, ny)
         elif (cx, cy) == (sx, sy) and (nx, ny) == primero:
-            break  # cerró el ciclo (criterio de Jacob)
-        # nuevo "backtrack": el vecino fondo examinado justo antes de n.
+            break  # cycle closed (Jacob criterion)
+        # new "backtrack": the background neighbor examined just before n.
         d_prev = (d - 1) % 8
         px, py = cx + _DX[d_prev], cy + _DY[d_prev]
         cx, cy = nx, ny
@@ -186,8 +167,7 @@ def contorno_externo(plano: bytes, ancho_p: int, inicio: tuple[int, int]) -> np.
 
 
 def _rdp(pts: np.ndarray, eps: float) -> np.ndarray:
-    """Ramer-Douglas-Peucker sobre una polilínea abierta; devuelve la máscara
-    de puntos conservados."""
+    """Ramer-Douglas-Peucker on an open polyline; returns the mask of kept points."""
     n = len(pts)
     keep = np.zeros(n, dtype=bool)
     keep[0] = keep[-1] = True
@@ -214,9 +194,7 @@ def _rdp(pts: np.ndarray, eps: float) -> np.ndarray:
 
 
 def simplificar_cerrado(contorno: np.ndarray, eps: float) -> np.ndarray:
-    """RDP para un contorno cerrado: se parte en el punto 0 y el más lejano
-    a él. Devuelve (M, 2) con M >= 3 cuando el contorno original tenía >= 3
-    puntos distintos."""
+    """RDP for a closed contour: split at point 0 and the farthest point from it. Returns (M, 2) with M >= 3 when the original had >= 3 distinct points."""
     n = len(contorno)
     if n <= 3 or eps <= 0:
         return contorno
@@ -229,6 +207,6 @@ def simplificar_cerrado(contorno: np.ndarray, eps: float) -> np.ndarray:
     mitad2 = np.vstack([pts[m:], pts[:1]])
     k1 = _rdp(mitad1, eps)
     k2 = _rdp(mitad2, eps)
-    # k1 ya incluye el punto 0 y el m; k2 repite m al inicio y 0 al final.
+    # k1 already includes point 0 and m; k2 repeats m at the start and 0 at the end.
     idx = np.concatenate([np.nonzero(k1)[0], m + np.nonzero(k2)[0][1:-1]])
     return contorno[idx]

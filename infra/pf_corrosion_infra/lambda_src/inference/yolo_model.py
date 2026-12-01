@@ -1,29 +1,18 @@
-"""
-YOLOv8n-seg ONNX path of the inference Lambda (MODEL_TYPE=yolo).
+"""YOLOv8n-seg ONNX path of the inference Lambda (MODEL_TYPE=yolo).
 
-Only used to time YOLO against the U-Net on the same infrastructure; the
-production model is the U-Net (unet_model.py). Same response contract.
+Only used to time YOLO against the U-Net on the same infrastructure; production uses the U-Net
+(unet_model.py). Same response contract.
 
-Model: YOLOv8n-seg, one class, exported to ONNX opset 17 at 1024x1024 with
-no NMS in the graph (scripts/export_yolo_onnx.py):
-  output0: [1, 37, 21504]  xywh (canvas pixels) + conf + 32 mask coefficients
-  output1: [1, 32, 256, 256]  mask prototypes
+Model: YOLOv8n-seg, one class, ONNX opset 17 at 1024x1024 without NMS (scripts/export_yolo_onnx.py):
+output0 [1, 37, 21504] = xywh (canvas pixels) + conf + 32 mask coefficients; output1 [1, 32, 256, 256]
+= mask prototypes.
 
-Pipeline (mirrors Ultralytics predict so the numbers match the offline
-evaluator):
-  1. EXIF transpose happens in the handler, before this module.
-  2. Letterbox: keep the aspect ratio, scale the long side to 1024, centre
-     the photo on a 1024x1024 canvas padded with 114 (Ultralytics LetterBox
-     auto=False, centre=True). Downscaling uses PIL BOX (area average, the
-     same as cv2 INTER_AREA and, for the x2 reduction of the 2048 px
-     dataset, identical to cv2 INTER_LINEAR).
-  3. conf > CONF_MINIMA (default 0.25), NMS IoU 0.7, at most 1000 detections.
-  4. Masks: coefficients @ prototypes -> crop to the box at prototype
-     resolution -> bilinear upsample to 1024 -> logit > 0 (== prob > 0.5).
-  5. The union of all masks is cut to the photo area of the canvas (the
-     letterbox padding is dropped) and the % is computed over THAT area:
-     corroded pixels / pixels of the full photo. Box and polygon coordinates
-     are mapped back to normalised photo coordinates.
+Pipeline (mirrors Ultralytics predict so numbers match the offline evaluator): letterbox to a
+1024x1024 canvas padded with 114 (PIL BOX downscale); conf > CONF_MINIMA (default 0.25), NMS IoU
+0.7, at most 1000 detections; masks = coefficients @ prototypes, cropped to the box, bilinear
+upsample, logit > 0. The union of masks is cut to the photo area (letterbox padding dropped) and
+the % is computed over that area; boxes and polygons are mapped to normalized photo coordinates.
+The EXIF transpose happens in the handler, before this module.
 """
 from __future__ import annotations
 
@@ -50,7 +39,7 @@ def configuracion() -> dict:
     }
 
 
-# ── Preprocessing ────────────────────────────────────────────────────────────
+# ── Preprocessing ──
 
 def letterbox(imagen: Image.Image, imgsz: int = IMGSZ) -> tuple[np.ndarray, dict]:
     """PIL RGB image -> (1,3,imgsz,imgsz) float32 in [0,1] + placement info.
@@ -72,7 +61,7 @@ def letterbox(imagen: Image.Image, imgsz: int = IMGSZ) -> tuple[np.ndarray, dict
     return np.ascontiguousarray(x.transpose(2, 0, 1)[None]), {"nw": nw, "nh": nh, "left": left, "top": top}
 
 
-# ── Postprocessing ───────────────────────────────────────────────────────────
+# ── Postprocessing ──
 
 def nms(cajas_xyxy: np.ndarray, confianzas: np.ndarray, iou_umbral: float = 0.7) -> list[int]:
     """Greedy Non-Maximum Suppression. `cajas_xyxy`: (N,4) as x1,y1,x2,y2.

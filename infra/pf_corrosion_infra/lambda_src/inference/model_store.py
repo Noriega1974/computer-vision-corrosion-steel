@@ -1,29 +1,15 @@
-"""
-Model file access shared by the YOLO and U-Net inference paths.
+"""Model file access shared by the YOLO and U-Net inference paths.
 
-Both models live in the models S3 bucket (never in the Lambda package) and
-are selected by configuration:
+Models live in the models S3 bucket (never in the Lambda package) and are selected by environment:
+MODEL_TYPE ("yolo" | "unet"), MODEL_BUCKET, MODEL_KEY (e.g. unet/unet_final_1024.onnx), optional
+MODEL_SHA256 (verified after download) and MODEL_ORT_THREADS (onnxruntime threads, local timing only).
 
-  MODEL_TYPE    "yolo" | "unet"
-  MODEL_BUCKET  models bucket name
-  MODEL_KEY     S3 key of the ONNX file (e.g. unet/unet_final_1024.onnx)
-  MODEL_SHA256  optional; verified after the download
-  MODEL_ORT_THREADS  optional; onnxruntime intra-op threads (local timing only)
+The optional plate separator (placa_model.py) has its own session cache, lives in the same bucket and
+is ENABLED only when PLATE_MODEL_KEY (+ optional PLATE_MODEL_SHA256) or PLATE_MODEL_LOCAL_PATH is set.
 
-Optional second model, the plate separator (placa_model.py), with its own
-session cache. It lives in the same MODEL_BUCKET and is ENABLED only when one
-of these is set (otherwise nothing about it runs):
-
-  PLATE_MODEL_KEY         S3 key of the separator ONNX (e.g. placa/separador_placa_v1_512.onnx)
-  PLATE_MODEL_SHA256      optional; verified after the download
-  PLATE_MODEL_LOCAL_PATH  development; skips S3
-
-The file is downloaded to /tmp once per cold start and the onnxruntime
-session is cached for the life of the container. The download goes to a
-`.part` file that is renamed when complete (and verified), so a container
-that dies mid-download never leaves a truncated model behind.
-
-Local development: MODEL_LOCAL_PATH points to an ONNX file and skips S3.
+The file is downloaded to /tmp once per cold start and the onnxruntime session is cached for the
+life of the container. The download goes to a `.part` file renamed when complete and verified, so a
+container that dies mid-download never leaves a truncated model. MODEL_LOCAL_PATH skips S3 (local development).
 """
 from __future__ import annotations
 
@@ -40,13 +26,12 @@ MODEL_TYPES = ("yolo", "unet")
 _PRINCIPAL = "MODEL"
 _PLACA = "PLATE_MODEL"
 
-# Una sesión cacheada por modelo: {prefijo de variables: (sesion, ruta)}.
+# One cached session per model: {variable prefix: (session, path)}.
 _sesiones: dict[str, tuple[object, str]] = {}
 
-# Cache negativa SOLO del separador de placa: {prefijo: (instante_del_fallo, mensaje)}.
-# Un separador mal configurado (llave inexistente, sha256 distinto, onnx corrupto,
-# tamano incorrecto) haria que cada solicitud tibia reintente la descarga antes de
-# caer a la foto completa. El modelo principal NO la usa: sigue lanzando.
+# Negative cache for the plate separator ONLY: {prefix: (failure_time, message)}. A misconfigured
+# separator (missing key, wrong sha256, corrupt onnx, wrong size) would make every warm request retry
+# the download before falling back to the whole photo. The main model does not use it: it keeps raising.
 PLATE_FAILURE_TTL_S = 300.0
 _fallos: dict[str, tuple[float, str]] = {}
 
