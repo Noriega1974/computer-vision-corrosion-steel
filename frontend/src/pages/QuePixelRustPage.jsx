@@ -19,7 +19,7 @@ import {
 
 // Project video URL. While empty a placeholder is shown; paste an embed link
 // (e.g. https://www.youtube.com/embed/ID) and the page renders the video.
-const VIDEO_URL = '';
+const VIDEO_URL = 'https://www.youtube.com/embed/s2XlFHYBuXA';
 
 const SECCIONES = [
   { id: 'por-que', titulo: 'Por qué existe' },
@@ -100,12 +100,14 @@ const ROLES = [
   },
 ];
 
-// Figures from the final test set (1,245 photos).
+// Figures from the final test set (1,245 photos), final report Table XI (p. 36).
+// Area and level are computed over the plate, as the app does.
 const METRICAS = [
-  { nombre: 'IoU', yolo: '0,612', unet: '0,797' },
-  { nombre: 'F1', yolo: '0,759', unet: '0,887' },
-  { nombre: 'Nivel ISO asignado correctamente', yolo: '91,9%', unet: '95,9%' },
-  { nombre: 'Fotos con corrosión en las que la detecta', yolo: '99,7%', unet: '99,7%' },
+  { nombre: 'IoU', yolo: '0,620', unet: '0,809' },
+  { nombre: 'F1', yolo: '0,766', unet: '0,894' },
+  { nombre: 'Error medio del área', yolo: '3,43 pp', unet: '1,24 pp' },
+  { nombre: 'Nivel ISO asignado correctamente', yolo: '77,9%', unet: '94,2%' },
+  { nombre: 'Fotos con corrosión en las que la detecta', yolo: '99,9%', unet: '99,9%' },
 ];
 
 // ── Styles ──
@@ -728,8 +730,13 @@ export default function QuePixelRustPage() {
             y la sensibilidad, qué parte de la corrosión real se encontró.
           </li>
           <li>
+            <strong>Error medio del área</strong>: diferencia promedio entre el % de área corroída que
+            calcula el modelo y el de la máscara de referencia, medida sobre la lámina. Se expresa en
+            puntos porcentuales (pp): si la referencia dice 20% y el modelo 21%, el error es 1 pp.
+          </li>
+          <li>
             <strong>Nivel asignado correctamente</strong>: proporción de fotos en las que el nivel
-            ISO 10289 calculado coincide con el de la máscara de referencia.
+            ISO 10289 calculado sobre la lámina coincide con el de la máscara de referencia.
           </li>
         </ul>
         <p style={parrafoSecundario}>
