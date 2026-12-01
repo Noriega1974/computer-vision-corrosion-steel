@@ -1,18 +1,23 @@
-"""CorriaAuthStack: Cognito User Pool (email as username, password policy) with four groups:
-super_admin (precedence 0), admin, tecnico, cliente.
+"""CorriaAuthStack: Cognito User Pool (email as username, password policy) with five groups:
+super_admin (precedence 0), admin, tecnico, cliente, demo (read-only).
 
 No Cognito custom attribute for `empresa_id`: the DynamoDB `usuarios` table is the single source of
 truth, resolved from `cognito_sub` via the `cognito-sub-index` GSI (api_usuarios `_usuario_actual`).
 Duplicating it would create two sources that can drift, and custom attributes are irreversible once
 created on a real User Pool.
 """
+import os
+
 from aws_cdk import (
     Stack,
     RemovalPolicy,
     Duration,
     aws_cognito as cognito,
+    aws_lambda as _lambda,
 )
 from constructs import Construct
+
+LAMBDA_SRC = os.path.join(os.path.dirname(__file__), "..", "lambda_src")
 
 
 class CorriaAuthStack(Stack):
@@ -37,7 +42,27 @@ class CorriaAuthStack(Stack):
             ),
             mfa=cognito.Mfa.OFF,
             account_recovery=cognito.AccountRecovery.EMAIL_ONLY,
+            # Pre Token Generation V2_0 needs Essentials or Plus (the pool is already on Essentials).
+            feature_plan=cognito.FeaturePlan.ESSENTIALS,
             removal_policy=RemovalPolicy.RETAIN,
+        )
+
+        # Removes the self-service scope from the access token of `demo` users (see demo_token/handler.py).
+        # Lives in this stack so the pool trigger adds no cross-stack dependency.
+        self.demo_token_fn = _lambda.Function(
+            self,
+            "DemoTokenFunction",
+            function_name="pf-corrosion-demo-token",
+            runtime=_lambda.Runtime.PYTHON_3_11,
+            handler="handler.lambda_handler",
+            code=_lambda.Code.from_asset(os.path.join(LAMBDA_SRC, "demo_token"), exclude=["__pycache__"]),
+            memory_size=128,
+            timeout=Duration.seconds(5),
+        )
+        self.user_pool.add_trigger(
+            cognito.UserPoolOperation.PRE_TOKEN_GENERATION_CONFIG,
+            self.demo_token_fn,
+            cognito.LambdaVersion.V2_0,
         )
 
         self.user_pool_client = self.user_pool.add_client(
