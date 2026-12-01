@@ -1,11 +1,11 @@
 # Runbook: inferencia definitiva (U-Net final; YOLO solo para medir latencia)
 
-Estado (2026-10-26): **código listo y probado en local, NO desplegado.** Cada paso de la sección 6 modifica la cuenta `pf-corrosion` (234329974788, us-east-1) y requiere el visto bueno explícito del dueño para esa acción (memoria `corria_confirmacion_aws`). El perfil `default` de esta máquina pertenece a OTRA cuenta: usar siempre `--profile pf-corrosion`.
+Estado (2026-10-26): **código listo y probado en local, NO desplegado.** Cada paso de la sección 6 modifica la cuenta `pf-corrosion` (<ACCOUNT_ID>, us-east-1) y requiere el visto bueno explícito del dueño para esa acción (memoria `corria_confirmacion_aws`). El perfil `default` de esta máquina pertenece a OTRA cuenta: usar siempre `--profile pf-corrosion`.
 
 Decisiones del dueño (finales):
 
 - El modelo de producción es la **U-Net final** (`best.pt`, época 100, umbral 0.5) para siempre. YOLO (`epoch80.pt`, conf 0.25) sube primero, temporalmente, para medir su latencia en la MISMA infraestructura; luego su archivo se borra del bucket y se reemplaza por la U-Net.
-- Una sola Lambda `pf-corrosion-inference`, 3008 MB y 30 s para ambos modelos (tiempos comparables). Ningún modelo va en el zip: ambos se bajan del bucket `pf-corrosion-models-234329974788` a `/tmp` una vez por arranque en frío.
+- Una sola Lambda `pf-corrosion-inference`, 3008 MB y 30 s para ambos modelos (tiempos comparables). Ningún modelo va en el zip: ambos se bajan del bucket `pf-corrosion-models-<ACCOUNT_ID>` a `/tmp` una vez por arranque en frío.
 - % corroído = píxeles corroídos / píxeles de la **foto completa** (sin ROI de placa). Niveles ISO 10289 en `_calcular_nivel`: 0 si < 0.05 %, 1 si < 10 %, 2 si < 25 %, 3 si >= 25 %.
 
 ## 1. Cómo funciona
@@ -98,7 +98,7 @@ Defaults = estado de producción (U-Net). Sin flags: `model_type=unet`, `model_k
 
 `npx aws-cdk diff --profile pf-corrosion` debe mostrar SOLO:
 
-- `CorriaStorageStack`: `[+]` bucket `ModelsBucket` (`pf-corrosion-models-234329974788`, versionado, SSL, privado), su `BucketPolicy` y 2 outputs de exportación.
+- `CorriaStorageStack`: `[+]` bucket `ModelsBucket` (`pf-corrosion-models-<ACCOUNT_ID>`, versionado, SSL, privado), su `BucketPolicy` y 2 outputs de exportación.
 - `CorriaComputeStack`: `[~]` `InferenceFunction` (código, `MemorySize` 1024 a 3008, variables nuevas `MODEL_TYPE`, `MODEL_BUCKET`, `MODEL_KEY`, `CONF_MINIMA`, `UNET_THRESHOLD`) y `[~]` la política del rol de inferencia (`s3:GetObject` sobre `unet/*` y `yolo/*`).
 - Sin cambios: Auth, tablas, bucket de imágenes, API, demás Lambdas y la capa (en el diff con change set aparece `Layers`/`Role` como "known after apply" en la función: es un artefacto, `--method=template` no lo muestra).
 
@@ -110,23 +110,23 @@ Todos con `--profile pf-corrosion`.
 2. **Subir YOLO** (antes de desplegar el cómputo, para que la Lambda nueva nunca esté sin modelo):
    ```bash
    aws s3 cp ~/projects/corrosion-ml/4_corrida3/modelos/yolo_final_ep80_1024.onnx \
-       s3://pf-corrosion-models-234329974788/yolo/yolo_final_ep80_1024.onnx --profile pf-corrosion
-   aws s3api head-object --bucket pf-corrosion-models-234329974788 --key yolo/yolo_final_ep80_1024.onnx --profile pf-corrosion   # 13518623 bytes
+       s3://pf-corrosion-models-<ACCOUNT_ID>/yolo/yolo_final_ep80_1024.onnx --profile pf-corrosion
+   aws s3api head-object --bucket pf-corrosion-models-<ACCOUNT_ID> --key yolo/yolo_final_ep80_1024.onnx --profile pf-corrosion   # 13518623 bytes
    ```
 3. **Cómputo en modo YOLO**: `npx aws-cdk deploy CorriaComputeStack --exclusively --profile pf-corrosion -c model_type=yolo -c model_sha256=b622273789549cfc004c43e10050207331aff105990d7bbee9704a6bb08b24f3`. Prueba de humo (sección 7). Reemplaza al YOLO viejo (`produccion_v3`, umbral 0.4, niveles 0/10/30) de inmediato.
 4. **Medir YOLO** (sección 7).
 5. **Subir la U-Net**:
    ```bash
    aws s3 cp ~/projects/corrosion-ml/4_corrida3/modelos/unet_final_1024.onnx \
-       s3://pf-corrosion-models-234329974788/unet/unet_final_1024.onnx --profile pf-corrosion
-   aws s3api head-object --bucket pf-corrosion-models-234329974788 --key unet/unet_final_1024.onnx --profile pf-corrosion       # 97738399 bytes
+       s3://pf-corrosion-models-<ACCOUNT_ID>/unet/unet_final_1024.onnx --profile pf-corrosion
+   aws s3api head-object --bucket pf-corrosion-models-<ACCOUNT_ID> --key unet/unet_final_1024.onnx --profile pf-corrosion       # 97738399 bytes
    ```
 6. **Cómputo en modo U-Net** (el estado por defecto del código, sin flags de modelo): `npx aws-cdk deploy CorriaComputeStack --exclusively --profile pf-corrosion -c model_sha256=2537740fc0dd6c10607f241a071dd263116a0dea6e41bdc9e828f465f535b11a`. Prueba de humo y medición (sección 7). Para que el sha256 quede permanente, fijar `"model_sha256"` en `cdk.json` en un commit (sin él, un `cdk deploy` sin flag deja la Lambda sin verificación de integridad, que es opcional).
 7. **Retirar YOLO del bucket** (está versionado: borrar TODAS las versiones, no solo agregar un marcador de borrado):
    ```bash
-   aws s3api list-object-versions --bucket pf-corrosion-models-234329974788 --prefix yolo/ --profile pf-corrosion \
+   aws s3api list-object-versions --bucket pf-corrosion-models-<ACCOUNT_ID> --prefix yolo/ --profile pf-corrosion \
        --query '[Versions,DeleteMarkers][][].[Key,VersionId]' --output text
-   aws s3api delete-object --bucket pf-corrosion-models-234329974788 --key yolo/yolo_final_ep80_1024.onnx --version-id <VersionId> --profile pf-corrosion
+   aws s3api delete-object --bucket pf-corrosion-models-<ACCOUNT_ID> --key yolo/yolo_final_ep80_1024.onnx --version-id <VersionId> --profile pf-corrosion
    ```
 8. **Limpieza de código** (commit aparte, después del estudio): quitar `yolo_model.py`, la rama `yolo` de `model_store`/handler, `export_yolo_onnx.py`, el permiso `yolo/*` y el contexto `yolo` de `compute_stack.py`, y desplegar de nuevo.
 
