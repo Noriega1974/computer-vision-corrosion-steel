@@ -17,13 +17,11 @@ function HomeRedirect() {
   return <Navigate to={destino} replace />;
 }
 
-// LoginPage se importa de forma normal: es la primera pantalla que ve alguien
-// sin sesion, asi que diferirla solo agrega un salto antes del formulario.
+// LoginPage is imported normally: it is the first screen without a session, so deferring it only adds a hop.
 import LoginPage from './pages/LoginPage';
 
-// El resto va por React.lazy. Cada pagina se descarga cuando se visita, en vez
-// de mandar el mapa, los graficos y el lector de EXIF a quien solo entra a ver
-// su perfil.
+// The rest uses React.lazy: each page downloads when visited, instead of shipping the
+// map, charts and EXIF reader to someone who only opens their profile.
 const DashboardPage       = lazy(() => import('./pages/DashboardPage'));
 const UploadPage          = lazy(() => import('./pages/UploadPage'));
 const GaleriaPage         = lazy(() => import('./pages/GaleriaPage'));
@@ -45,10 +43,10 @@ export default function App() {
           <UploadManagerProvider>
             <Suspense fallback={<RouteFallback />}>
               <Routes>
-              {/* Ruta pública */}
+              {/* Public route */}
               <Route path="/login" element={<LoginPage />} />
 
-              {/* Rutas autenticadas dentro del layout con sidebar */}
+              {/* Authenticated routes inside the sidebar layout */}
               <Route
                 element={
                   <ProtectedRoute>
@@ -59,50 +57,43 @@ export default function App() {
                 <Route path="/"                    element={<HomeRedirect />} />
                 <Route path="/que-es-pixelrust"    element={<QuePixelRustPage />} />
                 <Route path="/dashboard"           element={<DashboardPage />} />
-                {/* Galería por carpetas: empresa -> punto -> fotos. Se prefija con
-                    "zona" para no chocar con /galeria/:idMedicion (la ficha). */}
+                {/* Gallery by folders: company -> point -> photos. Prefixed with "zona" so it does not clash with /galeria/:idMedicion (the detail). */}
                 <Route path="/galeria"             element={<GaleriaPage />} />
                 <Route path="/galeria/zona/:empresaId" element={<GaleriaPage />} />
                 <Route path="/galeria/zona/:empresaId/:bloqueId" element={<GaleriaPage />} />
                 <Route path="/galeria/:idMedicion" element={<MedicionDetailPage />} />
-                {/* "Mi perfil" se fusionó dentro de Configuración -- se deja un
-                    redirect para no romper enlaces/marcadores viejos a /perfil. */}
+                {/* "Mi perfil" was merged into Configuración; this redirect keeps old /perfil links working. */}
                 <Route path="/perfil"              element={<Navigate to="/configuracion" replace />} />
                 <Route path="/privacidad"          element={<PrivacidadPage />} />
 
                 <Route path="/upload" element={
                   <RoleRoute roles={['super_admin', 'admin', 'tecnico']}><UploadPage /></RoleRoute>
                 } />
-                {/* Puntos de monitoreo (antes "Bloques"/"Ubicaciones", fusionados en
-                    una sola entidad): super_admin/admin/tecnico pueden entrar y CREAR
-                    puntos (el backend abre POST /bloques a los 3); editar/desactivar/
-                    eliminar sigue exclusivo de admin/super_admin -- BloquesPage oculta
-                    esas acciones para tecnico. cliente no entra. */}
+                {/* Monitoring points: super_admin/admin/tecnico can enter and CREATE
+                    (the backend opens POST /bloques to all three); edit/disable/delete
+                    stay admin/super_admin only (BloquesPage hides them for tecnico).
+                    cliente cannot enter. */}
                 <Route path="/puntos" element={
                   <RoleRoute roles={['super_admin', 'admin', 'tecnico']}><BloquesPage /></RoleRoute>
                 } />
-                {/* Zonas (= empresas/afiliaciones): el "cuadrado grande" con
-                    jurisdicción total, departamento/ciudad/material y el área
-                    dibujada en el mapa. Ventana de creación separada de Puntos,
-                    exclusiva de super_admin (mismo backend que ya exigía
-                    GET/POST/PUT /empresas solo para ese rol). */}
+                {/* Zones (= companies/affiliations): department/city/material and the
+                    area drawn on the map. Separate from Puntos, super_admin only
+                    (same backend rule as GET/POST/PUT /empresas). */}
                 <Route path="/zonas" element={
                   <RoleRoute roles={['super_admin']}><ZonasPage /></RoleRoute>
                 } />
-                {/* tecnico entra para dar de alta un cliente (ver CREATABLE_ROLES) aunque
-                    no vea el listado -- eso ya lo devuelve 403 el backend en GET /usuarios */}
+                {/* tecnico enters to create a cliente (see CREATABLE_ROLES) even though
+                    GET /usuarios answers 403 for the list */}
                 <Route path="/usuarios" element={
                   <RoleRoute roles={['super_admin', 'admin', 'tecnico']}><UsersPage /></RoleRoute>
                 } />
-                {/* Configuracion de la cuenta propia -- los 4 roles la tienen */}
+                {/* Own account settings: all 4 roles */}
                 <Route path="/configuracion" element={
                   <RoleRoute roles={['super_admin', 'admin', 'tecnico', 'cliente']}><ConfiguracionPage /></RoleRoute>
                 } />
 
-                {/* Una ruta desconocida muestra un 404 dentro del layout, con
-                    el sidebar disponible. Antes redirigia al dashboard en
-                    silencio y el enlace roto pasaba desapercibido. Sin sesion,
-                    ProtectedRoute manda a /login antes de llegar aca. */}
+                {/* An unknown route shows a 404 inside the layout, with the sidebar
+                    available. Without a session, ProtectedRoute sends to /login first. */}
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Routes>

@@ -3,13 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { IconoVolver } from '../components/Iconos';
 
 /**
- * Aviso de datos.
+ * Data notice.
  *
- * El contenido sale de leer el codigo, no de una plantilla: cada campo listado
- * se persiste de verdad en `lambda_src/` y cada servicio externo se invoca de
- * verdad. No incluye plazos de conservacion, base legal ni responsable del
- * tratamiento porque eso no se puede deducir del repositorio; esos puntos
- * quedan marcados para que los complete quien corresponda.
+ * Content comes from reading the code, not from a template: every listed field is really
+ * persisted in `lambda_src/` and every external service is really invoked. It omits
+ * retention periods, legal basis and data controller because they cannot be deduced from
+ * the repository; those points are marked for the right person to complete.
  */
 
 const SECCIONES = [

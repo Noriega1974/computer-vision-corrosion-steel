@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { IconoCheck } from './Iconos';
 
-// Carga Leaflet vía CDN (mismo patrón que MapPicker/ColombiaMap).
+// Leaflet loaded via CDN (same pattern as MapPicker/ColombiaMap).
 function useLeaflet() {
   const [ready, setReady] = useState(!!window.L);
   useEffect(() => {
@@ -21,10 +21,9 @@ const btnStyle = {
   cursor: 'pointer', fontFamily: 'var(--font-ui)', fontWeight: 600, fontSize: 'var(--text-2xs)',
 };
 
-// Dibujar el área de una empresa como uno o más polígonos. Cada zona es
-// {puntos: [{lat,lng}, ...]} -- clic en el mapa agrega vértices en modo dibujo,
-// o mueve el punto de referencia cuando no se está dibujando. Varias zonas
-// separadas son posibles (campus partido por calles).
+// Draws a company's area as one or more polygons. Each zone is {puntos: [{lat,lng}, ...]};
+// in drawing mode a map click adds vertices, otherwise it moves the reference point.
+// Several separate zones are possible (a campus split by streets).
 export default function ZonaMapPicker({ zonas = [], onChange, puntoReferencia = null, onReferenciaChange }) {
   const mapRef = useRef(null);
   const instanceRef = useRef(null);
@@ -42,7 +41,7 @@ export default function ZonaMapPicker({ zonas = [], onChange, puntoReferencia = 
   puntosActualesRef.current = puntosActuales;
   onReferenciaChangeRef.current = onReferenciaChange;
 
-  // Mapa una sola vez.
+  // Map, once.
   useEffect(() => {
     if (!leafletReady || instanceRef.current) return;
     const L = window.L;
@@ -55,7 +54,7 @@ export default function ZonaMapPicker({ zonas = [], onChange, puntoReferencia = 
       attribution: '© OpenStreetMap', maxZoom: 18,
     }).addTo(map);
 
-    // En modo dibujo agrega vértices; fuera de modo dibujo mueve la referencia.
+    // In drawing mode adds vertices; otherwise moves the reference.
     map.on('click', e => {
       const { lat, lng } = e.latlng;
       const punto = { lat: parseFloat(lat.toFixed(6)), lng: parseFloat(lng.toFixed(6)) };
@@ -70,8 +69,8 @@ export default function ZonaMapPicker({ zonas = [], onChange, puntoReferencia = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leafletReady]);
 
-  // Marcador azul de referencia: se actualiza y centra cuando cambian las
-  // coordenadas ingresadas o cuando se solicita la ubicación actual.
+  // Reference marker: updates and recenters when the typed coordinates change or the
+  // current location is requested.
   const refLat = puntoReferencia?.lat;
   const refLng = puntoReferencia?.lng;
   useEffect(() => {
@@ -91,7 +90,7 @@ export default function ZonaMapPicker({ zonas = [], onChange, puntoReferencia = 
     instanceRef.current.setView(centro, Math.max(instanceRef.current.getZoom(), 15));
   }, [refLat, refLng]);
 
-  // Redibuja las zonas ya confirmadas.
+  // Redraw the already confirmed zones.
   useEffect(() => {
     const L = window.L;
     if (!L || !instanceRef.current) return;
@@ -106,7 +105,7 @@ export default function ZonaMapPicker({ zonas = [], onChange, puntoReferencia = 
     });
   }, [zonas]);
 
-  // Redibuja el trazo en progreso mientras se dibuja.
+  // Redraw the in-progress outline while drawing.
   useEffect(() => {
     const L = window.L;
     if (!L || !instanceRef.current) return;

@@ -2,17 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { IconoActualizar, IconoAgregarImagen, IconoEliminar, IconoError } from './Iconos';
 import { IMAGEN_TIPOS, validarImagen } from '../lib/imagenesApi';
 
-// Selector de imagen con vista previa, reemplazo y quitar (logo de empresa o
-// foto de un punto). Es controlado: no sube nada, solo guarda la elección en
-// `valor` = { archivo, quitar } y el formulario la aplica al guardar.
+// Image picker with preview, replace and remove (company logo or a point's photo).
+// Controlled: uploads nothing, it only keeps the choice in `valor` = { archivo, quitar }
+// and the form applies it on save.
 //   url        imagen ya guardada (URL prefirmada) o null
-//   forma      'logo' (cuadrada, se ve completa sobre fondo neutro) | 'foto' (apaisada, recortada)
+//   forma      'logo' (square, shown whole on a neutral background) | 'foto' (landscape, cropped)
 export default function ImagenUploader({ id, etiqueta, ayuda, url, valor, onChange, forma = 'logo', disabled = false }) {
   const inputRef = useRef(null);
   const [error, setError] = useState(null);
   const [vistaPrevia, setVistaPrevia] = useState(null);
 
-  // Vista previa local del archivo elegido (se libera al cambiarlo o desmontar).
+  // Local preview of the chosen file (released on change or unmount).
   useEffect(() => {
     if (!valor.archivo) { setVistaPrevia(null); return undefined; }
     const objeto = URL.createObjectURL(valor.archivo);
@@ -24,7 +24,7 @@ export default function ImagenUploader({ id, etiqueta, ayuda, url, valor, onChan
 
   const elegir = (e) => {
     const file = e.target.files?.[0];
-    e.target.value = '';  // permite volver a elegir el mismo archivo
+    e.target.value = '';  // allows picking the same file again
     if (!file) return;
     const problema = validarImagen(file);
     if (problema) { setError(problema); return; }
@@ -34,7 +34,7 @@ export default function ImagenUploader({ id, etiqueta, ayuda, url, valor, onChan
 
   const quitar = () => {
     setError(null);
-    // Sin imagen guardada solo se descarta la elección; con una guardada se marca para borrarla.
+    // With no saved image the choice is just dropped; with one saved it is marked for deletion.
     onChange({ archivo: null, quitar: Boolean(url) });
   };
 

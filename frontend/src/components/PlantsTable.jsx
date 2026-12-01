@@ -5,7 +5,7 @@ import { useUsuarioPerfil } from '../hooks/useUsuario';
 import Skeleton, { SkeletonLinea } from './Skeleton';
 import { useConteoRecordado } from '../hooks/useConteoRecordado';
 
-// ─── Lista jerárquica de Zonas y Puntos en el Dashboard ───────────────────────
+// ─── Hierarchical list of Zones and Points on the Dashboard ───
 export default function PlantsTable({
   puntos = [],
   loading = false,
@@ -17,7 +17,7 @@ export default function PlantsTable({
   selectedZona,
   onSelectZona,
 }) {
-  // Manejo de zonas desplegadas
+  // Expanded zones state
   const [openZonas, setOpenZonas] = useState({});
 
   const toggleZona = (id) => {
@@ -27,9 +27,9 @@ export default function PlantsTable({
   const tieneEmpresas = empresas && empresas.length > 0;
   const filasSkeleton = useConteoRecordado('dashboard:zonas', tieneEmpresas ? empresas : puntos, loading);
 
-  // admin/tecnico/cliente no reciben `empresas` (GET /empresas es exclusivo de
-  // super_admin). Su zona propia llega por GET /usuarios/me (`empresa_zonas`)
-  // y se ofrece como un único botón "Centrar en mi zona".
+  // admin/tecnico/cliente do not receive `empresas` (GET /empresas is super_admin only).
+  // Their own zone comes from GET /usuarios/me (`empresa_zonas`) and is offered as a
+  // single "Centrar en mi zona" button.
   const { perfil, loading: loadingPerfil } = useUsuarioPerfil();
   const zonasPropias = perfil?.empresa_zonas ?? [];
   const mostrarMiZona = !tieneEmpresas && (loadingPerfil || zonasPropias.length > 0);
@@ -39,7 +39,7 @@ export default function PlantsTable({
     onSelectZona({ id_empresa: 'propia', nombre: perfil?.empresa_nombre, zonas: zonasPropias });
   };
 
-  // Agrupamos puntos por empresa_id
+  // Group points by empresa_id
   const puntosPorEmpresa = {};
   const puntosSinZona = [];
 
@@ -74,7 +74,7 @@ export default function PlantsTable({
         </div>
       </div>
 
-      {/* Lista con scroll interno */}
+      {/* List with internal scroll */}
       <div style={{ flex: 1, overflowY: 'auto', padding: 'var(--space-2)' }}>
         {loading && (
           <div aria-busy="true" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -83,7 +83,7 @@ export default function PlantsTable({
                 key={i}
                 style={{ border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden' }}
               >
-                {/* Misma cabecera que el boton de zona: padding, icono 13, texto xs y pildora */}
+                {/* Same header as the zone button: padding, 13 icon, xs text and pill */}
                 <div style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                   padding: '8px 10px', background: 'var(--bg-inset)',
@@ -117,7 +117,7 @@ export default function PlantsTable({
           </div>
         )}
 
-        {/* Zonas como desplegable jerárquico */}
+        {/* Zones as a hierarchical dropdown */}
         {!loading && tieneEmpresas ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {empresas.map(empresa => {
@@ -135,7 +135,7 @@ export default function PlantsTable({
                     background: 'var(--bg-page)',
                   }}
                 >
-                  {/* Cabecera de la Zona */}
+                  {/* Zone header */}
                   <button
                     type="button"
                     aria-expanded={isOpen}
@@ -179,7 +179,7 @@ export default function PlantsTable({
                     </div>
                   </button>
 
-                  {/* Puntos dentro de la Zona */}
+                  {/* Points inside the Zone */}
                   {isOpen && (
                     <div style={{ padding: '4px', display: 'flex', flexDirection: 'column', gap: 4, background: 'var(--bg-card)' }}>
                       {pts.length === 0 ? (
@@ -203,7 +203,7 @@ export default function PlantsTable({
               );
             })}
 
-            {/* Puntos sin zona asignada */}
+            {/* Points with no assigned zone */}
             {puntosSinZona.length > 0 && (
               <div
                 style={{
@@ -261,7 +261,7 @@ export default function PlantsTable({
             )}
           </div>
         ) : (
-          /* Modo directo para afiliación única */
+          /* Direct mode for a single affiliation */
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
             {!loading && mostrarMiZona && (
               <button

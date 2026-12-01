@@ -49,10 +49,9 @@ function CopiarBoton({ texto, label = 'Copiar', ariaLabel }) {
   );
 }
 
-// ─── RBAC multi-empresa ────────────────────────────────────────────────────
-// Jerarquía de creación de usuarios, espejo de CREATABLE_ROLES en
-// api_usuarios/handler.py — super_admin es la única excepción que puede
-// crear su propio rango.
+// ─── RBAC ───
+// Who may create which role; mirrors CREATABLE_ROLES in api_usuarios/handler.py.
+// super_admin is the only role that can create its own rank.
 const CREATABLE_ROLES = {
   super_admin: ['super_admin', 'admin', 'tecnico', 'cliente'],
   admin: ['tecnico', 'cliente'],
@@ -75,7 +74,7 @@ function getRol(groups = []) {
   return null;
 }
 
-// ─── Skeleton ────────────────────────────────────────────────────────────────
+// ─── Skeleton ───
 function SkeletonRow() {
   return (
     <tr aria-busy="true" style={{ borderBottom: '1px solid var(--border)' }}>
@@ -88,7 +87,7 @@ function SkeletonRow() {
   );
 }
 
-// ─── Role badge ──────────────────────────────────────────────────────────────
+// ─── Role badge ───
 const ROL_STYLES = {
   super_admin: { bg: 'rgba(124,58,237,0.12)', color: '#7c3aed', label: 'Superadministrador' },
   admin:   { bg: 'rgba(37,99,235,0.12)',  color: '#2563eb',  label: 'Administrador' },
@@ -109,7 +108,7 @@ function RolBadge({ rol }) {
   );
 }
 
-// ─── Header de columna ordenable ─────────────────────────────────────────────
+// ─── Sortable column header ───
 function SortableHeader({ label, col, sortCol, sortDir, onSort }) {
   const active = sortCol === col;
   return (
@@ -140,8 +139,7 @@ const inputStyle = {
   boxSizing: 'border-box',
 };
 
-// El mismo objeto estaba repetido literal en los siete labels de las dos
-// formas de esta pagina. Una sola definicion evita que se desincronicen.
+// Shared by every form label on this page.
 const labelStyle = {
   display: 'block', fontFamily: 'var(--font-data)', fontSize: 'var(--text-3xs)',
   fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.1em',
@@ -171,23 +169,15 @@ function CampoAfiliacion({ id, value, onChange, empresas }) {
   );
 }
 
-// ─── Formulario de usuario ────────────────────────────────────────────────────
-// `rolesPermitidos` limita el selector de rol, al crear y al editar (según
-// CREATABLE_ROLES del usuario logueado; el backend aplica el mismo límite en
-// POST y PUT) — defensa en profundidad, la validación real está en el backend.
-// `requiereEmpresa`/`empresasDisponibles`: solo al CREAR y solo para
-// super_admin -- es el único que no tiene empresa propia de la cual el
-// backend pueda forzarla (POST /usuarios responde 400 "empresa_id es
-// requerido" si super_admin no la manda). admin/tecnico creando un usuario
-// no ven este campo: el backend ya la fuerza a la suya, mandarla del body
-// no tendría efecto y solo confundiría.
-// Excepción dentro de la excepción: si el ROL ELEGIDO en el propio form es
-// super_admin, tampoco hay que pedir afiliación -- un super_admin no
-// pertenece a ninguna empresa (ve todo, cross-empresa), así que `mostrarEmpresa`
-// depende de `requiereEmpresa` Y de que el rol seleccionado no sea super_admin.
+// ─── User form ───
+// `rolesPermitidos` limits the role selector on create and edit (from the
+// logged-in user's CREATABLE_ROLES); the backend enforces the same limit.
+// `requiereEmpresa` / `empresasDisponibles`: only on create and only for
+// super_admin, who has no company of their own for the backend to force
+// (POST /usuarios answers 400 otherwise). If the chosen role is super_admin
+// the field is hidden too: super_admin belongs to no company.
 function UsuarioForm({ initial = {}, isEdit, onSubmit, saving, error, rolesPermitidos, empresasDisponibles, requiereEmpresa }) {
-  // Al editar se conserva el rol actual aunque no se pueda asignar (el backend
-  // rechaza otorgar un rol que quien edita no podría crear).
+  // On edit the current role is kept even if the editor could not assign it.
   const rolActual = initial.rol ?? initial.role;
   const opcionesRol = TODOS_ROLES.filter(r => (rolesPermitidos ?? []).includes(r.value) || (isEdit && r.value === rolActual));
 
@@ -213,7 +203,7 @@ function UsuarioForm({ initial = {}, isEdit, onSubmit, saving, error, rolesPermi
     setValidationError(null);
     const payload = { email: form.email, nombre: form.nombre, rol: form.rol };
     if (mostrarEmpresa) payload.empresa_id = form.empresa_id;
-    // Al crear, el backend genera y envía la contraseña temporal automáticamente
+    // On create, the backend generates and emails the temporary password.
     onSubmit(payload);
   };
 
@@ -231,7 +221,7 @@ function UsuarioForm({ initial = {}, isEdit, onSubmit, saving, error, rolesPermi
           disabled={isEdit} style={{ ...inputStyle, opacity: isEdit ? 0.6 : 1, cursor: isEdit ? 'not-allowed' : 'text' }}
         />
       </div>
-      {/* ── Información opcional colapsable ── */}
+      {/* ── Optional collapsible info ── */}
       <div style={{ marginBottom: 'var(--space-3-5)' }}>
         <button
           type="button"
@@ -303,30 +293,30 @@ function UsuarioForm({ initial = {}, isEdit, onSubmit, saving, error, rolesPermi
   );
 }
 
-// ─── Derivar si un usuario está activo según los campos del backend ──────────
-// El backend envía activo: false y fecha_deshabilitacion cuando está deshabilitado
+// ─── Whether a user is active, from the backend fields ───
+// The backend sends activo: false and fecha_deshabilitacion when disabled.
 function esActivo(u) {
   if (u.activo === false) return false;
   if (u.fecha_deshabilitacion) return false;
   return true;
 }
 
-// ─── Ciclo de ordenamiento: null → asc → desc → null ─────────────────────────
+// ─── Sort cycle: null → asc → desc → null ───
 function nextDir(col, sortCol, sortDir) {
   if (sortCol !== col) return 'asc';
   if (sortDir === 'asc') return 'desc';
-  return null; // desc → resetear
+  return null; // desc → reset
 }
 
-// ─── Formulario de colaborador temporal ──────────────────────────────────────
+// ─── Temporary collaborator form ───
 const ROLES_COLABORADOR = [
   { value: 'admin', label: 'Administrador' },
   { value: 'tecnico', label: 'Técnico' },
   { value: 'cliente', label: 'Cliente' },
 ];
 
-// `rolesPermitidos` = roles que quien crea puede asignar (CREATABLE_ROLES): un
-// administrador no debe ofrecer un colaborador de rango igual al suyo.
+// `rolesPermitidos` = roles the creator may assign (CREATABLE_ROLES): an admin
+// cannot offer a collaborator of equal rank.
 // `requiereEmpresa`/`empresasDisponibles`: only super_admin has no company of its
 // own, so it must pick one (POST /colaborador answers 400 otherwise). An admin's
 // collaborator inherits the admin's company on the backend.
@@ -375,8 +365,7 @@ function ColaboradorForm({ onSubmit, saving, error, rolesPermitidos, empresasDis
         <label htmlFor="colaborador-password" style={labelStyle}>
           Contraseña *
         </label>
-        {/* aria-describedby ata los requisitos al campo: un lector de pantalla
-            los anuncia al enfocarlo, en vez de dejarlos como texto suelto. */}
+        {/* aria-describedby ties the requirements to the field so screen readers announce them on focus. */}
         <input
           id="colaborador-password" name="new-password" autoComplete="new-password"
           aria-describedby="colaborador-password-requisitos"
@@ -417,37 +406,30 @@ function ColaboradorForm({ onSubmit, saving, error, rolesPermitidos, empresasDis
   );
 }
 
-// ─── UsersPage ────────────────────────────────────────────────────────────────
+// ─── UsersPage ───
 export default function UsersPage() {
   const { user: me } = useAuth();
   const miRol = getRol(me?.groups ?? []);
-  // "isAdmin" controla listar/editar/deshabilitar/eliminar — sigue siendo
-  // admin/super_admin únicamente (tecnico solo puede dar de alta cliente,
-  // no lista ni edita, según la matriz de permisos).
+  // "isAdmin" gates list/edit/disable/delete: admin and super_admin only
+  // (tecnico can only create a cliente).
   const isAdmin = miRol === 'admin' || miRol === 'super_admin';
   const rolesCreables = CREATABLE_ROLES[miRol] ?? [];
   const puedeCrear = rolesCreables.length > 0;
-  // Gestión de empresas es exclusiva de super_admin (POST/GET /empresas en
-  // el backend rechaza cualquier otro rol con 403).
+  // Company management is super_admin only (the backend answers 403 otherwise).
   const esSuperAdmin = miRol === 'super_admin';
 
   const { usuarios, loading, error, refetch, mutating, mutError, crearUsuario, crearColaborador, editarUsuario, deshabilitarUsuario, habilitarUsuario, eliminarUsuario } = useGestionUsuarios();
-  // Gestión de zonas/afiliaciones (crear, editar, dibujar el área en el
-  // mapa) vive en su propia página /zonas -- acá solo se lee la lista para
-  // resolver nombres y para el selector de UsuarioForm.
+  // Zones/affiliations are managed on /zonas; here the list is only read to
+  // resolve names and feed the UsuarioForm selector.
   const { empresas } = useEmpresas(esSuperAdmin);
-  // Perfil propio: única forma de conocer el empresa_id del usuario logueado
-  // en el frontend (no viaja en el JWT/user de useAuth) — se usa solo para
-  // el filtro cliente-side de abajo, defensa en profundidad.
+  // Own profile: the only way to know the logged-in user's empresa_id (it is
+  // not in the JWT); used for the client-side filter below.
   const { perfil: miPerfil, loading: perfilCargando } = useUsuarioPerfil();
-  // Sin el perfil no se conoce el alcance (empresa_id) de un admin: mientras
-  // carga, las acciones se muestran como placeholder en vez de desaparecer.
+  // Until the profile loads, actions show a placeholder instead of vanishing.
   const accionesPendientes = perfilCargando && !miPerfil && !esSuperAdmin;
 
-  // Nombre de afiliación por usuario en la tabla. super_admin resuelve
-  // contra la lista completa que ya trae `empresas`; admin ve solo usuarios
-  // de SU PROPIA empresa (scopeado por el backend), así que siempre es la
-  // misma que la suya -- no hace falta pedir /empresas para admin.
+  // Affiliation name per user. super_admin resolves against `empresas`; an
+  // admin only sees users of their own company, so it is always theirs.
   const empresaNombrePorId = useMemo(
     () => Object.fromEntries(empresas.map(e => [e.id_empresa, e.nombre])),
     [empresas]
@@ -469,11 +451,11 @@ export default function UsersPage() {
   const [formError, setFormError] = useState(null);
   const [toast, setToast] = useState(null);
 
-  // Columna y dirección de ordenamiento activos
+  // Active sort column and direction
   const [sortCol, setSortCol] = useState(null);
   const [sortDir, setSortDir] = useState(null);
 
-  // Filtra y ordena la lista en el cliente
+  // Client-side filter and sort
   const displayList = useMemo(() => {
     const q = search.toLowerCase();
     let list = usuarios.filter(u =>
@@ -481,8 +463,7 @@ export default function UsersPage() {
       (u.nombre ?? u.name ?? '').toLowerCase().includes(q)
     );
 
-    // Defensa en profundidad: filtrar por empresa_id igual que el backend
-    // (que ya devuelve la lista scopeada) — super_admin ve todas.
+    // Defense in depth: filter by empresa_id like the backend (super_admin sees all).
     if (miRol !== 'super_admin' && miPerfil?.empresa_id) {
       list = list.filter(u => u.empresa_id === miPerfil.empresa_id);
     }
@@ -500,7 +481,7 @@ export default function UsersPage() {
           va = (a.rol ?? a.role ?? a.grupos?.[0] ?? '').toLowerCase();
           vb = (b.rol ?? b.role ?? b.grupos?.[0] ?? '').toLowerCase();
         } else if (sortCol === 'estado') {
-          // activos (0) antes que deshabilitados (1) en orden ascendente
+          // active (0) before disabled (1) in ascending order
           va = esActivo(a) ? 0 : 1;
           vb = esActivo(b) ? 0 : 1;
         }
@@ -512,7 +493,7 @@ export default function UsersPage() {
 
     return list;
   }, [usuarios, search, sortCol, sortDir, miRol, miPerfil]);
-  // Sin filtros: lo que se recuerda es la lista completa, no la busqueda del momento.
+  // With no filters, the full list is remembered, not the current search.
   const filasSkeleton = useConteoRecordado('usuarios:lista', usuarios, loading, 5);
 
   function handleSort(col) {
@@ -564,7 +545,7 @@ export default function UsersPage() {
         setToast('Usuario desactivado correctamente.');
       }
       setConfirmToggle(null);
-    } catch { /* mutError maneja la visualización del error */ }
+    } catch { /* mutError renders the error */ }
   };
 
   const handleEliminar = async () => {
@@ -580,16 +561,16 @@ export default function UsersPage() {
     }
   };
 
-  // Columnas con y sin ordenamiento
+  // Columns with and without sorting
   const thBase = { padding: '9px 14px', textAlign: 'left', fontFamily: 'var(--font-data)', fontSize: 'var(--text-3xs)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-faint)', borderBottom: '1px solid var(--border)' };
-  // Número de columnas para el colspan del mensaje vacío
+  // Column count for the empty-message colspan
   const colCount = isAdmin ? 6 : 4;
 
   return (
     <>
 
       <div style={{ padding: 'var(--space-5)' }}>
-        {/* Encabezado */}
+        {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 'var(--space-3)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2-5)' }}>
             <span style={{ background: 'var(--accent-amber)', width: 3, height: 20, borderRadius: 2, display: 'inline-block' }} />
@@ -599,8 +580,7 @@ export default function UsersPage() {
           </div>
           {(isAdmin || puedeCrear) && (
             <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-              {/* Colaborador temporal: sigue siendo admin/super_admin
-                  únicamente (endpoint /colaborador sin cambios). */}
+              {/* Temporary collaborator: admin/super_admin only. */}
               {isAdmin && (
                 <button onClick={() => { setShowColaborador(true); setFormError(null); }} style={{
                   display: 'inline-flex', alignItems: 'center', gap: 7,
@@ -612,9 +592,8 @@ export default function UsersPage() {
                   <IconoReloj size={14} /> Añadir colaborador
                 </button>
               )}
-              {/* Nuevo usuario: super_admin/admin/tecnico (tecnico solo
-                  puede dar de alta cliente -- el selector de rol del form
-                  se limita a CREATABLE_ROLES[miRol]). */}
+              {/* New user: super_admin/admin/tecnico (tecnico can only create a
+                  cliente; the role selector is limited to CREATABLE_ROLES[miRol]). */}
               {puedeCrear && (
                 <button onClick={() => { setShowCreate(true); setFormError(null); }} style={{
                   display: 'inline-flex', alignItems: 'center', gap: 7,
@@ -628,9 +607,8 @@ export default function UsersPage() {
           )}
         </div>
 
-        {/* admin/tecnico no tienen tabla de afiliaciones (es exclusiva de
-            super_admin) -- esto es lo único que les muestra a cuál
-            pertenecen, resuelto por el backend en GET /usuarios/me. */}
+        {/* admin/tecnico have no affiliations table (super_admin only); this
+            shows which company they belong to (GET /usuarios/me). */}
         {!esSuperAdmin && miPerfil?.empresa_nombre && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', padding: '10px 14px', background: 'var(--bg-inset)', border: '1px solid var(--border)', borderRadius: 8, marginBottom: 'var(--space-3-5)', color: 'var(--text-muted)', fontSize: 'var(--text-xs)' }}>
             <IconoEmpresa size={14} />
@@ -638,8 +616,7 @@ export default function UsersPage() {
           </div>
         )}
 
-        {/* tecnico no lista usuarios (backend responde 403 a GET /usuarios) --
-            solo puede dar de alta un cliente con el botón de arriba. */}
+        {/* tecnico cannot list users (GET /usuarios answers 403); only the create button applies. */}
         {!isAdmin && (
           <div style={{ padding: '12px 16px', background: 'var(--bg-inset)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text-secondary)', fontSize: 'var(--text-xs)', lineHeight: 1.5 }}>
             {puedeCrear
@@ -650,7 +627,7 @@ export default function UsersPage() {
 
         {isAdmin && (
         <>
-        {/* Buscador */}
+        {/* Search */}
         <div style={{ marginBottom: 'var(--space-4)' }}>
           <input
             type="search"
@@ -669,14 +646,14 @@ export default function UsersPage() {
           />
         </div>
 
-        {/* Error de mutación */}
+        {/* Mutation error */}
         {mutError && (
           <div style={{ padding: '8px 14px', background: 'rgba(220,38,38,0.08)', border: '1px solid rgba(220,38,38,0.2)', borderRadius: 8, color: '#dc2626', fontSize: 'var(--text-xs)', marginBottom: 'var(--space-3-5)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <IconoError size={13} /> {mutError}
           </div>
         )}
 
-        {/* Tabla */}
+        {/* Table */}
         <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)', fontFamily: 'var(--font-ui)' }}>
@@ -697,7 +674,7 @@ export default function UsersPage() {
                       const activo = esActivo(u);
                       const rolKey = u.rol ?? u.role ?? u.grupos?.[0] ?? 'cliente';
                       const esSelf = me?.email === u.email;
-                      // Mismo alcance que el backend: ocultar lo que daría 403.
+                      // Same scope as the backend: hide what would answer 403.
                       const gestionable = puedeGestionar(
                         { rol: miRol, empresa_id: miPerfil?.empresa_id },
                         { rol: rolKey, empresa_id: u.empresa_id },
@@ -749,7 +726,7 @@ export default function UsersPage() {
                                 </div>
                               )}
                               {!accionesPendientes && gestionable && (<div style={{ display: 'flex', gap: 6 }}>
-                                {/* Editar */}
+                                {/* Edit */}
                                 <button
                                   onClick={() => { setEditUsuario(u); setFormError(null); }}
                                   title="Editar"
@@ -758,7 +735,7 @@ export default function UsersPage() {
                                 >
                                   <IconoEditar size={13} />
                                 </button>
-                                {/* Deshabilitar / Reactivar */}
+                                {/* Disable / Reactivate */}
                                 <button
                                   onClick={() => setConfirmToggle({ usuario: u, activarDespues: !activo })}
                                   title={activo ? 'Desactivar' : 'Activar'}
@@ -767,7 +744,7 @@ export default function UsersPage() {
                                 >
                                   {activo ? <IconoDesactivarUsuario size={13} /> : <IconoActualizar size={13} />}
                                 </button>
-                                {/* Eliminar permanentemente — oculto para el propio usuario */}
+                                {/* Delete permanently; hidden for the user themself */}
                                 {!esSelf && (
                                   <button
                                     onClick={() => { setConfirmEliminar({ usuario: u }); setEliminarError(null); }}
@@ -800,14 +777,14 @@ export default function UsersPage() {
         )}
       </div>
 
-      {/* ── Modal: Editar usuario ── */}
+      {/* ── Modal: edit user ── */}
       {editUsuario && (
         <FormModal title="Editar usuario" onClose={() => setEditUsuario(null)} saving={mutating}>
           <UsuarioForm initial={editUsuario} isEdit onSubmit={handleEdit} saving={mutating} error={formError} rolesPermitidos={rolesCreables} />
         </FormModal>
       )}
 
-      {/* ── Modal: Crear usuario ── */}
+      {/* ── Modal: create user ── */}
       {showCreate && (
         <FormModal title="Nuevo usuario" onClose={() => setShowCreate(false)} saving={mutating}>
           <UsuarioForm
@@ -817,7 +794,7 @@ export default function UsersPage() {
         </FormModal>
       )}
 
-      {/* ── Modal: Añadir colaborador ── */}
+      {/* ── Modal: add collaborator ── */}
       {showColaborador && (
         <FormModal title="Añadir colaborador temporal" onClose={() => setShowColaborador(false)} saving={mutating}>
           <ColaboradorForm
@@ -827,7 +804,7 @@ export default function UsersPage() {
         </FormModal>
       )}
 
-      {/* ── Modal: Resultado colaborador creado ── */}
+      {/* ── Modal: collaborator created ── */}
       {colaboradorResult && (
         <FormModal title="Colaborador creado" onClose={() => setColaboradorResult(null)}>
           <div style={{ textAlign: 'center', padding: '8px 0 16px' }}>
@@ -867,7 +844,7 @@ export default function UsersPage() {
         </FormModal>
       )}
 
-      {/* ── Confirm: deshabilitar / reactivar ── */}
+      {/* ── Confirm: disable / reactivate ── */}
       {confirmToggle && (
         <ConfirmDialog
           message={
@@ -886,7 +863,7 @@ export default function UsersPage() {
         </ConfirmDialog>
       )}
 
-      {/* ── Confirm: eliminar permanentemente ── */}
+      {/* ── Confirm: delete permanently ── */}
       {confirmEliminar && (
         <ConfirmDialog
           message={
@@ -911,7 +888,7 @@ export default function UsersPage() {
         />
       )}
 
-      {/* ── Toast de éxito ── */}
+      {/* ── Success toast ── */}
       {toast && <Aviso message={toast} onDismiss={() => setToast(null)} />}
     </>
   );

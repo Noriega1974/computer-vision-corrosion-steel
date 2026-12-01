@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { IconoLuna, IconoMenu, IconoSol } from './Iconos';
 import { EVENTO_TITULO_DETALLE } from '../lib/tituloDetalle';
 
-// Mapa de rutas a títulos de página para el breadcrumb
+// Route-to-title map for the breadcrumb
 const ROUTE_TITLES = {
   '/que-es-pixelrust': '¿Qué es PixelRust?',
   '/dashboard':    'Dashboard',
@@ -18,15 +18,15 @@ const ROUTE_TITLES = {
 };
 
 function buildBreadcrumb(pathname) {
-  // Carpetas de la galería (empresa / punto): el nombre va en la propia página.
+  // Gallery folders (company / point): the name lives in the page itself.
   if (pathname.startsWith('/galeria/zona/')) return { title: 'Galería', sub: null };
   if (pathname.startsWith('/galeria/')) {
     const id = pathname.replace('/galeria/', '');
     // The page publishes a readable name; until then show a neutral label, never the raw id.
     return { title: 'Galería', sub: 'Detalle de la foto', esDetalle: true };
   }
-  // Una ruta desconocida cae en NotFoundPage: mostrar el pathname crudo como
-  // titulo delataba la implementacion en vez de explicar que paso.
+  // An unknown route falls to NotFoundPage: a raw pathname as title would expose the
+  // implementation instead of explaining what happened.
   const title = ROUTE_TITLES[pathname];
   if (!title) return { title: 'Página no encontrada', sub: pathname };
 
@@ -45,8 +45,7 @@ export default function PageHeader({ onMenuToggle, isMobile, darkMode, onToggleD
   useEffect(() => { if (!esDetalle) setTituloDetalle(''); }, [esDetalle, location.pathname]);
   const sub = esDetalle && tituloDetalle ? tituloDetalle : subBase;
 
-  // Todas las pantallas compartian el mismo <title> estatico, asi que con
-  // varias pestanas abiertas eran indistinguibles.
+  // Every screen shared one static <title>, so several open tabs were indistinguishable.
   useEffect(() => {
     document.title = `${title} · PixelRust`;
   }, [title]);
@@ -64,7 +63,7 @@ export default function PageHeader({ onMenuToggle, isMobile, darkMode, onToggleD
       boxShadow: 'var(--shadow-sm)',
       zIndex: 50,
     }}>
-      {/* Izquierda: hamburguesa (móvil) + breadcrumb */}
+      {/* Left: hamburger (mobile) + breadcrumb */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
         {isMobile && (
           <button
@@ -80,10 +79,8 @@ export default function PageHeader({ onMenuToggle, isMobile, darkMode, onToggleD
           </button>
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-          {/* El h1 de cada pagina vive aca. El header se monta una vez por
-              ruta y ya conoce el titulo, asi que ponerlo aca garantiza
-              exactamente un h1 por vista sin repetirlo en cada pagina. Los
-              titulos dentro del contenido son h2 en adelante. */}
+          {/* Each page's h1 lives here: the header mounts once per route and knows the
+              title, guaranteeing exactly one h1 per view. Titles in the content are h2+. */}
           <h1 style={{
             fontFamily: 'var(--font-ui)', fontWeight: 600, fontSize: 'var(--text-md)',
             color: 'var(--text-primary)', margin: 0, lineHeight: 1.2,
@@ -104,9 +101,9 @@ export default function PageHeader({ onMenuToggle, isMobile, darkMode, onToggleD
         </div>
       </div>
 
-      {/* Derecha: toggle tema */}
+      {/* Right: theme toggle */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        {/* Toggle de tema claro/oscuro */}
+        {/* Light/dark theme toggle */}
         <button
           onClick={onToggleDark}
           title={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}

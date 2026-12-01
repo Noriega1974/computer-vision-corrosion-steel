@@ -11,9 +11,8 @@ const inputStyle = {
 };
 
 /**
- * Combobox de búsqueda: el usuario escribe para filtrar una lista cerrada
- * de opciones, pero solo puede seleccionar una opción real de `options`.
- * Texto libre que no coincide con ninguna opción no se puede confirmar.
+ * Search combobox: the user types to filter a closed list of options but can only
+ * select a real option from `options`. Free text matching no option cannot be confirmed.
  */
 export default function SearchableSelect({
   id,
@@ -24,8 +23,8 @@ export default function SearchableSelect({
   disabled = false,
   emptyMessage = 'Sin resultados',
 }) {
-  // Los ids de la lista y de la opcion activa se derivan del id del combobox,
-  // asi dos instancias en la misma pantalla (departamento y ciudad) no chocan.
+  // List and active-option ids derive from the combobox id, so two instances on one
+  // screen (department and city) do not clash.
   const listboxId = id ? `${id}-listbox` : undefined;
   const optionId = (i) => (id ? `${id}-option-${i}` : undefined);
   const [query, setQuery] = useState(value ?? '');
@@ -33,8 +32,8 @@ export default function SearchableSelect({
   const [highlight, setHighlight] = useState(0);
   const wrapperRef = useRef(null);
 
-  // Mantener el texto visible sincronizado si el valor cambia desde afuera
-  // (p. ej. al resetear el departamento cuando cambia la ciudad disponible).
+  // Keep the visible text in sync when the value changes from outside (e.g. resetting
+  // the department when the available city changes).
   useEffect(() => {
     setQuery(value ?? '');
   }, [value]);
@@ -45,12 +44,12 @@ export default function SearchableSelect({
     return options.filter(o => normalizar(o).includes(q));
   }, [options, query]);
 
-  // Cerrar al hacer clic afuera
+  // Close on outside click
   useEffect(() => {
     function handleClickOutside(e) {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
         setOpen(false);
-        // Si lo que quedó escrito no es una opción válida, volver al último valor confirmado
+        // If the typed text is not a valid option, go back to the last confirmed value
         setQuery(value ?? '');
       }
     }
@@ -88,9 +87,7 @@ export default function SearchableSelect({
   return (
     <div ref={wrapperRef} style={{ position: 'relative' }}>
       <div style={{ position: 'relative' }}>
-        {/* role="combobox" + aria-* es lo que hace que un lector de pantalla
-            anuncie que hay una lista, si esta abierta y que opcion esta activa.
-            Sin esto el control se lee como un campo de texto cualquiera. */}
+        {/* role="combobox" + aria-* make a screen reader announce the list, whether it is open and the active option. */}
         <input
           id={id}
           role="combobox"
@@ -106,7 +103,7 @@ export default function SearchableSelect({
             setQuery(e.target.value);
             setHighlight(0);
             setOpen(true);
-            // Si el texto ya no coincide con el valor confirmado, invalidarlo
+            // If the text no longer matches the confirmed value, invalidate it
             if (e.target.value !== value) onChange('');
           }}
           onFocus={() => setOpen(true)}
@@ -129,7 +126,7 @@ export default function SearchableSelect({
             position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 60,
             background: 'var(--bg-card-solid)', border: '1px solid var(--border-strong)', borderRadius: 8,
             maxHeight: 220, overflowY: 'auto', boxShadow: '0 10px 28px rgba(0,0,0,0.22)',
-            // Evita que el scroll de la lista arrastre la pagina de atras al llegar al tope.
+            // Stops the list's scroll from dragging the page behind it at the edge.
             overscrollBehavior: 'contain',
           }}
         >
@@ -137,8 +134,8 @@ export default function SearchableSelect({
             <div style={{ padding: '10px 12px', fontSize: 'var(--text-xs)', color: 'var(--text-faint)' }}>{emptyMessage}</div>
           ) : (
             filtered.map((opt, i) => (
-              // El teclado se maneja en el input via aria-activedescendant, asi que
-              // la opcion no recibe foco propio: solo necesita rol e identidad.
+              // The keyboard is handled on the input via aria-activedescendant, so the
+              // option takes no focus of its own: it only needs a role and identity.
               <div
                 key={opt}
                 id={optionId(i)}

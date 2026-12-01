@@ -1,8 +1,8 @@
 import React from 'react';
 
-// Icono de nivel de corrosión tipo "barras de señal": nivel 0 = check sobre
-// una línea base; niveles 1-3 = tres barras crecientes, rellenas tantas como
-// el nivel y el resto solo con contorno. Decorativo: el texto del nivel va al lado.
+// Corrosion level icon, "signal bars" style: level 0 = check over a baseline; levels
+// 1-3 = three growing bars, filled up to the level and outlined beyond it. Decorative:
+// the level text sits next to it.
 const BARRAS = [
   { x: 5.5, h: 7 },
   { x: 12, h: 12 },

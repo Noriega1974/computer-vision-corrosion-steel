@@ -4,10 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 /**
  * 404 real.
  *
- * Antes cualquier ruta desconocida hacia `<Navigate to="/dashboard">`, asi que
- * un enlace roto se disfrazaba de navegacion normal y el usuario nunca se
- * enteraba de que la URL estaba mal. Esta pantalla dice que paso, muestra la
- * ruta que se intento abrir y ofrece la salida.
+ * Shown for an unknown route: says what happened, shows the attempted path and offers the way out.
  */
 export default function NotFoundPage() {
   const { pathname } = useLocation();
@@ -38,9 +35,7 @@ export default function NotFoundPage() {
         ERROR 404
       </span>
 
-      {/* h2 y no h1: esta pagina se monta dentro de AppLayout, y el h1 de la
-          vista lo pone PageHeader. Dos h1 en el mismo documento rompen la
-          navegacion por estructura de un lector de pantalla. */}
+      {/* h2, not h1: this page mounts inside AppLayout and PageHeader provides the view's h1; two h1s break screen-reader structure navigation. */}
       <h2
         style={{
           fontSize: 26,

@@ -2,8 +2,8 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { IconoFlechaAdelante } from './Iconos';
 
-// Migas de la galería: "Galería › Empresa › Punto". Cada tramo con `to` es un
-// enlace; el último (página actual) es solo texto.
+// Gallery breadcrumbs: "Galería › Empresa › Punto". Each segment with `to` is a link;
+// the last (current page) is plain text.
 export default function GaleriaBreadcrumb({ tramos }) {
   return (
     <nav aria-label="Ruta de la galería" style={{

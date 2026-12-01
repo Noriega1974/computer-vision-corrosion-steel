@@ -8,8 +8,8 @@ import {
   destinoMedicion, etiquetaTestera, etiquetaTesteraLote, miniaturaDe, nombreCorto, textoPctMedicion,
 } from '../lib/mosaico';
 
-// Contenedor de la cuadrícula: alto máximo definido con scroll interno.
-// `ancho` usa casillas más grandes (~140px) para áreas amplias.
+// Grid container: fixed max height with internal scroll. `ancho` uses larger tiles
+// (~140px) for wide areas.
 export const Mosaico = React.forwardRef(function Mosaico({ children, ancho = false, altoMax = 300, sinTope = false, label, style, ...resto }, ref) {
   return (
     <div
@@ -31,10 +31,9 @@ function Imagen({ src, alt = '' }) {
   return <img className="mosaico-tile__img" src={src} alt={alt} loading="lazy" decoding="async" onError={() => setFallo(true)} />;
 }
 
-// Casilla de una foto: miniatura cuadrada, punto de nivel, % y nombre corto.
-// Navega al detalle de la foto en la galería.
-// `empresa` (solo super_admin): chip con la zona de la foto. `detalle`: texto extra
-// (p. ej. "Por Ana") que va en el nombre accesible y en el tooltip.
+// Photo tile: square thumbnail, level dot, % and short name. Navigates to the photo's
+// detail in the gallery. `empresa` (super_admin only): chip with the photo's zone.
+// `detalle`: extra text (e.g. "Por Ana") used in the accessible name and tooltip.
 export function TesteraFoto({ medicion, idPunto, mostrarFecha = false, subtitulo = null, etiquetaDia = null, empresa = null, detalle = '' }) {
   const nivel = medicion.nivel_corrosion ?? 0;
   const color = nivelColor(nivel);
@@ -66,7 +65,7 @@ export function TesteraFoto({ medicion, idPunto, mostrarFecha = false, subtitulo
   );
 }
 
-// Casilla de un lote: portada, nombre, cantidad y peor nivel. Abre/cierra su contenido.
+// Batch tile: cover, name, count and worst level. Opens/closes its content.
 export function TesteraLote({ nombre, total, peorNivel, peorPct, preview, abierto = false, onClick, etiquetaDia = null, empresa = null }) {
   const nivel = peorNivel ?? 0;
   const color = nivelColor(nivel);

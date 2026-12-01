@@ -75,7 +75,7 @@ export function EliminarLoteDialog({ cantidad, ocultasPorFiltro = 0, procesando,
   );
 }
 
-// El nombre vive en cada foto del lote: el cambio se aplica a todas (las del lote completo).
+// The name lives on each photo of the batch: the change applies to all of them (the whole batch).
 export function RenombrarLoteDialog({ nombreActual = '', cantidad, procesando, onConfirmar, onCancelar }) {
   const [valor, setValor] = useState(nombreActual);
   const limpio = normalizarNombreLote(valor);
@@ -99,8 +99,8 @@ export function RenombrarLoteDialog({ nombreActual = '', cantidad, procesando, o
   );
 }
 
-// Destino: admin y tecnico eligen entre los puntos de su empresa (el backend ya
-// los acota); super_admin elige primero la empresa y luego el punto.
+// Destination: admin and tecnico choose among their company's points (the backend
+// already scopes them); super_admin picks the company first, then the point.
 export function MoverLoteDialog({ cantidad, ocultasPorFiltro = 0, puntoActual, procesando, onConfirmar, onCancelar }) {
   const { user } = useAuth();
   const esSuperAdmin = user?.groups?.includes('super_admin');

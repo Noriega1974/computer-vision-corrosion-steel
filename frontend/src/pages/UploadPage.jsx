@@ -18,7 +18,7 @@ import DatePicker from '../components/DatePicker';
 import { formatoPct, formatoMB, etiquetaBase } from '../lib/textUtils';
 import { hoyColombiaISO, esFechaISOValida, esFechaFutura } from '../lib/fechas';
 
-// ─── Componente: resultado del análisis ─────────────────────────────────────
+// ─── Component: analysis result ───
 
 function ResultadoAnalisis({ result, onReset, onDashboard }) {
   const nivel = result.nivel_corrosion ?? 0;
@@ -29,7 +29,7 @@ function ResultadoAnalisis({ result, onReset, onDashboard }) {
 
   return (
     <div className="fade-in-up" style={{ maxWidth: 560, margin: '0 auto' }}>
-      {/* Tarjeta única de resultado */}
+      {/* Single result card */}
       <div style={{
         background: 'var(--bg-card)', border: '1px solid var(--border)',
         borderRadius: 14, padding: '24px 22px', marginBottom: 20,
@@ -59,8 +59,7 @@ function ResultadoAnalisis({ result, onReset, onDashboard }) {
             Tipo de corrosión: <span style={{ fontWeight: 800, fontSize: 28 }}>{nivelLabel(nivel)}</span>{' '}
             <NivelInfo nivel={nivel} color={color} />
           </div>
-          {/* Fuente de interfaz con cifras tabulares: la monoespaciada dejaba
-              un hueco visible alrededor de la coma decimal. */}
+          {/* UI font with tabular figures: the monospaced font left a visible gap around the decimal point. */}
           <div style={{ fontFamily: 'var(--font-ui)', fontVariantNumeric: 'tabular-nums', fontWeight: 800, fontSize: 52, color: colorTexto, letterSpacing: '-0.02em', lineHeight: 1.1, marginTop: 10 }}>
             {formatoPct(areaPct)}
           </div>
@@ -70,7 +69,7 @@ function ResultadoAnalisis({ result, onReset, onDashboard }) {
           </div>
         </div>
 
-        {/* Imagen analizada */}
+        {/* Analyzed image */}
         {result.url_imagen && (
           <img
             src={result.url_imagen}
@@ -92,7 +91,7 @@ function ResultadoAnalisis({ result, onReset, onDashboard }) {
   );
 }
 
-// ─── Estilos reutilizables ────────────────────────────────────────────────────
+// ─── Reusable styles ───
 const btnPrimaryStyle = {
   flex: 1, padding: 'var(--space-3)', background: 'var(--accent-amber)', border: 'none',
   borderRadius: 8, color: 'white', fontFamily: 'var(--font-ui)',
@@ -116,57 +115,55 @@ const inputStyle = {
   fontSize: 14,
 };
 
-// ─── Página principal ─────────────────────────────────────────────────────────
+// ─── Main page ───
 export default function UploadPage() {
   const navigate = useNavigate();
   const { upload, loading: uploading, fase, progreso, error: uploadError, result, reset } = useUploadMedicion();
-  const [errorLocal, setErrorLocal] = useState(null);  // validación previa a la subida
+  const [errorLocal, setErrorLocal] = useState(null);  // pre-upload validation
 
-  // Lista de puntos (bloques) para elegir dónde se tomó la medición -- ya
-  // scopeada por el backend a la empresa de quien sube (admin/tecnico).
-  // super_admin ve todos los bloques sin filtrar.
+  // Points (bloques) to choose where the measurement was taken; already scoped by
+  // the backend to the uploader's company (admin/tecnico). super_admin sees all.
   const { bloques } = useBloques(true);
   const [bloqueSeleccionado, setBloqueSeleccionado] = useState(null);
 
-  // Estado del formulario
+  // Form state
   const [imagen, setImagen] = useState(null);         // File object
   const [preview, setPreview] = useState(null);       // object URL (revoked on change/unmount)
   const [exifGps, setExifGps] = useState(null);       // {latitude, longitude}
   const [dragOver, setDragOver] = useState(false);
 
-  // Cola de varias fotos (gestor de subida en segundo plano). `modo` es la elección de
-  // arriba: 'individual' guarda cada foto como medición propia; 'lote' las agrupa bajo un
-  // nombre. Cambiar de modo conserva las fotos y solo cambia cómo se guardarán.
+  // Multi-photo queue (background upload manager). `modo` is the choice above:
+  // 'individual' saves each photo as its own measurement; 'lote' groups them under
+  // one name. Switching mode keeps the photos and only changes how they are saved.
   const lote = useUploadManager();
   const [modo, setModo] = useState('individual');
   const [nombreLote, setNombreLote] = useState('');
-  // La cola se muestra mientras tenga fotos; una sola foto individual usa el flujo de una foto.
+  // The queue shows while it has photos; a single individual photo uses the one-photo flow.
   const modoLote = lote.iniciado || lote.items.length > 0;
-  // Una sesión ya iniciada manda: modo, nombre y botones salen de la sesión del gestor (que
-  // sobrevive al salir de esta página), no del estado local, que al volver arranca de cero.
+  // A started session wins: mode, name and buttons come from the manager's session
+  // (which survives leaving this page), not from local state.
   const agrupar = lote.iniciado ? Boolean(lote.sesion?.loteId) : modo === 'lote';
-  // Cola (varias fotos o carga por lotes) frente al flujo de una sola foto.
+  // Queue (several photos or batch upload) versus the single-photo flow.
   const usaCola = modoLote || agrupar;
   const modoActivo = agrupar ? 'lote' : 'individual';
   const cambioDeModoBloqueado = lote.iniciado || uploading;
   const [avisoArchivos, setAvisoArchivos] = useState(null);  // {rechazados: string[], excedidos: number}
 
-  // Detalles opcionales
-  const [nombre, setNombre] = useState('');           // nombre de la foto (para buscarla luego)
+  // Optional details
+  const [nombre, setNombre] = useState('');           // photo name (to find it later)
   const [notas, setNotas] = useState('');
   const [esMedicionPasada, setEsMedicionPasada] = useState(false);
   const [fechaMedicion, setFechaMedicion] = useState(() => hoyColombiaISO());
   const fechaInvalida = esMedicionPasada && (!esFechaISOValida(fechaMedicion) || esFechaFutura(fechaMedicion));
 
-  // El combobox de puntos trabaja con strings (mismo componente que usan
-  // BloquesPage/GaleriaPage para búsquedas, no un <select> suelto): arma una
-  // etiqueta legible por punto y un mapa para volver del string elegido al
-  // objeto bloque real. Muestra solo el nombre -- nunca el id_bloque.
+  // The points combobox works with strings (same component as BloquesPage/GaleriaPage):
+  // builds a readable label per point and a map back to the real bloque object.
+  // Shows the name only, never id_bloque.
   const bloqueLabel = b => b.nombre;
   const bloqueOpciones = bloques.map(bloqueLabel);
   const bloquePorLabel = Object.fromEntries(bloques.map(b => [bloqueLabel(b), b]));
 
-  // Procesar archivo de imagen
+  // Process image file
   const procesarImagen = useCallback(async (file) => {
     if (!file) return;
     if (!['image/jpeg', 'image/png', 'image/jpg'].includes(file.type)) {
@@ -175,17 +172,16 @@ export default function UploadPage() {
     }
     setErrorLocal(null);
     setImagen(file);
-    // El nombre arranca con el del archivo (sin extensión); el usuario lo edita.
+    // The name starts as the file name (without extension); the user edits it.
     setNombre(file.name.replace(/\.[^.]+$/, '').slice(0, NOMBRE_MAX));
-    // EXIF GPS -- metadata informativa de la foto (dónde se tomó exactamente),
-    // independiente de la ubicación fija del punto elegido abajo.
-    // Clear any GPS from a previous photo first so a new photo without GPS
-    // never inherits stale coordinates.
+    // EXIF GPS: informational metadata of where the photo was taken, independent of
+    // the chosen point's fixed location. Clear any GPS from a previous photo first so
+    // a new photo without GPS never inherits stale coordinates.
     setExifGps(null);
     try {
       const gps = await exifr.gps(file);
       if (gps?.latitude && gps?.longitude) setExifGps(gps);
-    } catch { /* sin EXIF */ }
+    } catch { /* no EXIF */ }
   }, []);
 
   // Preview of the single photo: an object URL (no base64 copy of the file in
@@ -219,11 +215,11 @@ export default function UploadPage() {
     setImagen(null); setNombre(''); setPreview(null); setExifGps(null);
   }, []);
 
-  // Cambiar de modo conserva las fotos. Una foto suelta pasa a la cola al agrupar; la cola
-  // no se colapsa sola al flujo de una foto: se queda hasta que el usuario la vacíe.
+  // Switching mode keeps the photos. A single photo moves into the queue when grouping;
+  // the queue never collapses by itself, it stays until the user empties it.
   const cambiarModo = useCallback((nuevo) => {
     if (cambioDeModoBloqueado || nuevo === modo) return;
-    // La foto suelta pasa a la cola con el nombre que ya escribió el usuario.
+    // The single photo joins the queue with the name the user already typed.
     if (nuevo === 'lote' && imagen) {
       lote.agregar([{ file: imagen, nombre }]);
       limpiarFotoUnica();
@@ -263,12 +259,11 @@ export default function UploadPage() {
       : '/galeria'
   );
 
-  // Enviar formulario
+  // Submit form
   //
-  // bloque_id viaja en la RAÍZ del body y es obligatorio -- el punto ya
-  // existe de antes (se crea/edita desde la página Puntos, no acá) y trae
-  // sus propias coordenadas fijas, así que este formulario ya no arma
-  // `ubicacion` ni pide lat/lng.
+  // bloque_id travels at the ROOT of the body and is required: the point already
+  // exists (managed on the Puntos page) and carries its own fixed coordinates, so
+  // this form sends no `ubicacion` or lat/lng.
   async function handleSubmit(e) {
     e.preventDefault();
     if (esMedicionPasada) {
@@ -303,7 +298,7 @@ export default function UploadPage() {
     // Defensive guard: the submit button is disabled until both exist.
     if (!imagen || !bloqueSeleccionado) return;
 
-    // El tiempo de análisis cuenta desde este clic, antes de subir la foto.
+    // Analysis time counts from this click, before the photo uploads.
     const inicio = performance.now();
     if (imagen.size > MAX_FOTO_MB * 1024 * 1024) {
       setErrorLocal(`La foto pesa ${formatoMB(imagen.size)}; el máximo es ${MAX_FOTO_MB} MB.`);
@@ -311,7 +306,7 @@ export default function UploadPage() {
     }
     setErrorLocal(null);
 
-    // La foto NO viaja en este body: el hook la sube a S3 y agrega `imagen_key`.
+    // The photo is NOT in this body: the hook uploads it to S3 and adds `imagen_key`.
     const body = {
       fuente: 'movil',
       bloque_id: bloqueSeleccionado.id_bloque,
@@ -326,10 +321,10 @@ export default function UploadPage() {
 
     try {
       await upload(imagen, body, inicio);
-    } catch { /* error ya en state */ }
+    } catch { /* error already in state */ }
   }
 
-  // Si hay resultado, mostrar pantalla de resultado
+  // With a result, show the result screen
   if (result) {
     return (
       <div style={{ minHeight: '100vh', background: 'var(--bg-page)', padding: '32px 20px' }}>
@@ -354,7 +349,7 @@ export default function UploadPage() {
     <div style={{ minHeight: '100vh', background: 'var(--bg-page)', padding: '24px 20px' }}>
       <div style={{ maxWidth: 620, margin: '0 auto' }}>
 
-        {/* Header de página */}
+        {/* Page header */}
         <div style={{ marginBottom: 'var(--space-5)', display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
           <button
             type="button"
@@ -374,7 +369,7 @@ export default function UploadPage() {
 
         <form onSubmit={handleSubmit}>
 
-          {/* ─── SECCIÓN 1: Imagen ─── */}
+          {/* ─── SECTION 1: Image ─── */}
           <Section title={!modoLote && preview ? '1. Foto' : '1. Imágenes'} accent="var(--accent-amber)">
             <p
               role="note"
@@ -475,10 +470,8 @@ export default function UploadPage() {
                 />
               </>
             ) : !preview ? (
-              // Era un <div onClick>: se podia usar con el mouse pero no con el
-              // teclado, asi que subir una foto era imposible navegando con Tab.
-              // role + tabIndex + onKeyDown lo devuelven al orden de foco sin
-              // perder el arrastrar-y-soltar, que un <button> real complicaria.
+              // role + tabIndex + onKeyDown keep it keyboard-reachable while preserving
+              // drag-and-drop, which a real <button> would complicate.
               <div
                 role="button"
                 tabIndex={0}
@@ -573,7 +566,7 @@ export default function UploadPage() {
           {/* Shared fields: locked once the batch starts so retries use the same values. */}
           <fieldset disabled={lote.iniciado} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
 
-          {/* ─── SECCIÓN 2: Punto de medición ─── */}
+          {/* ─── SECTION 2: Measurement point ─── */}
           <Section title="2. Punto" accent="var(--accent-blue)">
             <label htmlFor="upload-buscar-punto" style={labelStyle}>Punto de medición</label>
             <SearchableSelect
@@ -603,7 +596,7 @@ export default function UploadPage() {
             )}
           </Section>
 
-          {/* ─── SECCIÓN 3: Fecha de la medición ─── */}
+          {/* ─── SECTION 3: Measurement date ─── */}
           <Section title="3. Fecha" accent="var(--accent-blue)">
             <div
               role="group"
@@ -659,7 +652,7 @@ export default function UploadPage() {
             )}
           </Section>
 
-          {/* ─── SECCIÓN 4: Detalles opcionales ─── */}
+          {/* ─── SECTION 4: Optional details ─── */}
           <Section title="4. Notas (opcional)" accent="var(--accent-green)">
             <div>
               <label htmlFor="upload-notas" style={labelStyle}>Observaciones</label>
@@ -674,14 +667,14 @@ export default function UploadPage() {
           </Section>
           </fieldset>
 
-          {/* Error de upload */}
+          {/* Upload error */}
           {(errorLocal || uploadError) && (
             <AvisoEnLinea tone="error" style={{ padding: '12px 16px', marginBottom: 'var(--space-4)' }}>
               {errorLocal || uploadError}
             </AvisoEnLinea>
           )}
 
-          {/* Botón submit (in batch mode it disappears once the batch starts) */}
+          {/* Submit button (in batch mode it disappears once the batch starts) */}
           {!lote.iniciado && (<>
           <button
             type="submit"
@@ -732,7 +725,7 @@ export default function UploadPage() {
   );
 }
 
-// ─── Indicador de dos pasos mientras se sube y analiza ───────────────────────
+// ─── Two-step indicator while uploading and analyzing ───
 const SEGUNDOS_LENTO = 45;
 
 function PasosEspera({ fase, progreso }) {
@@ -796,7 +789,7 @@ function PasosEspera({ fase, progreso }) {
   );
 }
 
-// ─── Tarjeta de sección del formulario ───────────────────────────────────────
+// ─── Form section card ───
 function Section({ title, accent, children }) {
   return (
     <div style={{

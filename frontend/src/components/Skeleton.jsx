@@ -1,14 +1,14 @@
 import React from 'react';
 
 /**
- * Bloque de carga con la forma del contenido que va a aparecer.
+ * Loading block shaped like the content that will appear.
  *
- * Es decorativo: va con aria-hidden. El contenedor que lo agrupa debe llevar
- * aria-busy="true". El brillo y el color viven en .skeleton (index.css) para
- * que sigan el tema claro/oscuro y respeten prefers-reduced-motion.
+ * Decorative (aria-hidden); the grouping container must have aria-busy="true".
+ * Shimmer and color live in .skeleton (index.css) to follow the light/dark theme and
+ * respect prefers-reduced-motion.
  *
- * Para IMAGENES, graficos y mapas: alto fijo igual al del contenedor real.
- * Para TEXTO usa SkeletonLinea (el alto lo pone la tipografia, no el bloque).
+ * For IMAGES, charts and maps: fixed height equal to the real container.
+ * For TEXT use SkeletonLinea (typography sets the height, not the block).
  */
 export default function Skeleton({
   width = '100%',
@@ -34,12 +34,11 @@ export default function Skeleton({
 }
 
 /**
- * Barra que reemplaza una linea de texto SIN cambiar la altura de la linea.
+ * Bar replacing a text line WITHOUT changing the line height.
  *
- * Va DENTRO del mismo elemento (misma fuente, line-height, margenes) que
- * tendra el texto real: la barra es inline-block de ~0.75em, centrada
- * verticalmente, asi que el alto de la linea lo da el line-height real y no la
- * barra. El ancho es aproximado; el alto exacto.
+ * Goes INSIDE the same element (same font, line-height, margins) the real text will
+ * have: an inline-block of ~0.75em, vertically centered, so the real line-height sets
+ * the height. Width is approximate; height exact.
  *
  *   <div style={estiloDelTitulo}><SkeletonLinea width="60%" /></div>
  */
@@ -62,8 +61,8 @@ export function SkeletonLinea({ width = '60%', style }) {
 }
 
 /**
- * Caja pintada (boton, pildora) cuyo alto sale de su padding + tipografia, igual
- * que la real: pasa en `style` el mismo padding/fontSize/lineHeight/radius.
+ * Painted box (button, pill) whose height comes from its padding + typography, like
+ * the real one: pass the same padding/fontSize/lineHeight/radius in `style`.
  */
 export function SkeletonCaja({ width = 40, style }) {
   return (

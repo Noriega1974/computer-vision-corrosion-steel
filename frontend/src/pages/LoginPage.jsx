@@ -43,19 +43,19 @@ export default function LoginPage() {
     document.documentElement.setAttribute('data-theme', leerModoOscuro() ? 'dark' : 'light');
   }, []);
 
-  // Paso 1: login inicial
+  // Step 1: initial login
   const [loginMode, setLoginMode] = useState('email'); // 'email' | 'username'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Paso 2: nueva contraseña (challenge NEW_PASSWORD_REQUIRED)
+  // Step 2: new password (NEW_PASSWORD_REQUIRED challenge)
   const [step, setStep] = useState('login'); // 'login' | 'nueva-contrasena'
   const [nuevaPw, setNuevaPw] = useState('');
   const [confirmarPw, setConfirmarPw] = useState('');
 
-  // Si ya hay sesión activa, volver a la ruta solicitada o a la raíz inicial
+  // With an active session, go back to the requested route or the root
   if (!isLoading && isAuthenticated && !submitting) {
     const destino = (destinoGuardado && destinoGuardado !== '/') ? destinoGuardado : '/';
     return <Navigate to={destino} replace />;
@@ -71,7 +71,7 @@ export default function LoginPage() {
         : email.trim();
       const result = await login(identifier, password, loginMode);
       if (result?.needsNewPassword) {
-        // Cognito requiere cambio de contraseña en el primer ingreso
+        // Cognito requires a password change on first sign-in
         setStep('nueva-contrasena');
       } else {
         const rutaPorDefecto = obtenerRutaInicial(result);
@@ -103,7 +103,7 @@ export default function LoginPage() {
     }
   }
 
-  // ─── Bloque visual compartido ────────────────────────────────────────────────
+  // ─── Shared visual block ───
   const card = (
     <div className="glass-panel" style={{
       width: '100%',
@@ -111,7 +111,7 @@ export default function LoginPage() {
       borderRadius: 12,
       overflow: 'hidden',
     }}>
-      {/* Franja superior con acento */}
+      {/* Accent strip on top */}
       <div style={{
         height: 4,
         background: 'var(--gradient-brand)',
@@ -119,7 +119,7 @@ export default function LoginPage() {
 
       <div style={{ padding: '36px 36px 40px' }}>
 
-        {/* Título */}
+        {/* Title */}
         <div style={{ textAlign: 'center', marginBottom: 'var(--space-6)' }}>
           <img
             src={pixelrustLogo}
@@ -162,13 +162,13 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Separador */}
+        {/* Separator */}
         <div style={{ height: 1, background: 'var(--border)', marginBottom: 28 }} />
 
-        {/* ── Paso 1: formulario de login ── */}
+        {/* ── Step 1: login form ── */}
         {step === 'login' && (
           <form onSubmit={handleSubmit}>
-            {/* Toggle email / usuario */}
+            {/* Email / username toggle */}
             <div style={{ display: 'flex', marginBottom: 18, border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
               {[['email', 'Correo electrónico'], ['username', 'Usuario']].map(([mode, lbl]) => (
                 <button
@@ -233,7 +233,7 @@ export default function LoginPage() {
           </form>
         )}
 
-        {/* ── Paso 2: establecer nueva contraseña ── */}
+        {/* ── Step 2: set new password ── */}
         {step === 'nueva-contrasena' && (
           <>
             <div style={{ marginBottom: 'var(--space-5)' }}>
@@ -301,7 +301,7 @@ export default function LoginPage() {
           </>
         )}
 
-        {/* Nota de acceso */}
+        {/* Access note */}
         <p style={{
           marginTop: 20,
           textAlign: 'center',
@@ -330,7 +330,7 @@ export default function LoginPage() {
   );
 }
 
-// ─── Sub-componentes locales ──────────────────────────────────────────────────
+// ─── Local subcomponents ───
 
 function ErrorBanner({ message }) {
   return (

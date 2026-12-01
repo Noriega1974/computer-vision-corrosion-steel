@@ -56,9 +56,8 @@ const AVATAR_STORAGE_KEY = 'corria-avatar-color';
 const FOTO_STORAGE_KEY = 'corria-avatar-foto';
 const NAME_STORAGE_KEY = 'corria-display-name';
 
-// Mismo fix que Sidebar.jsx: estas claves eran globales, así que dos
-// usuarios distintos en el mismo navegador se pisaban la foto/nombre.
-// Claves por usuario (incluyen email) para no mezclar sesión local entre cuentas.
+// Per-user keys (include the email) so two accounts on one browser never share
+// the local photo/name.
 function claveDeUsuario(base, email) {
   return email ? `${base}:${email}` : base;
 }
@@ -77,7 +76,7 @@ const inputStyle = {
 };
 
 
-// ─── Estilos reutilizables ───────────────────────────────────────────────────
+// ─── Reusable styles ───
 
 const sectionStyle = {
   background: 'var(--bg-card)',
@@ -122,7 +121,7 @@ const descriptionStyle = {
 };
 
 
-// ─── Fila de configuración ──────────────────────────────────────────────────
+// ─── Settings row ───
 
 function SettingRow({ title, description, children, last = false }) {
   return (
@@ -164,7 +163,7 @@ function SettingRow({ title, description, children, last = false }) {
 }
 
 
-// ─── Encabezado de sección ───────────────────────────────────────────────────
+// ─── Section header ───
 
 function SectionHeader({ icon: Icon, title, description }) {
   return (
@@ -216,9 +215,9 @@ function SectionHeader({ icon: Icon, title, description }) {
 }
 
 
-// ─── Campo de formulario (label + control) ──────────────────────────────────
-// `htmlFor` es obligatorio: sin él, el label queda de hermano suelto del control
-// y un lector de pantalla no lo anuncia al enfocarlo.
+// ─── Form field (label + control) ───
+// `htmlFor` is required: without it the label is a loose sibling and a screen
+// reader does not announce it on focus.
 function Field({ label, htmlFor, children }) {
   return (
     <div style={{ marginBottom: 'var(--space-4)' }}>
@@ -229,7 +228,7 @@ function Field({ label, htmlFor, children }) {
 }
 
 
-// ─── Visor modal (lightbox) de foto de perfil ────────────────────────────────
+// ─── Profile photo viewer (lightbox) ───
 
 function VisorFotoPerfilModal({ fotoUrl, displayName, onClose, onCambiarFoto }) {
   const dialogRef = useRef(null);
@@ -239,7 +238,7 @@ function VisorFotoPerfilModal({ fotoUrl, displayName, onClose, onCambiarFoto }) 
     const dlg = dialogRef.current;
     if (!dlg) return undefined;
     if (!dlg.open) dlg.showModal();
-    // Con el visor abierto la rueda hace zoom: la página de fondo no debe desplazarse.
+    // While the viewer is open the wheel zooms: the page behind must not scroll.
     const overflowPrevio = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
@@ -376,7 +375,7 @@ function VisorFotoPerfilModal({ fotoUrl, displayName, onClose, onCambiarFoto }) 
 }
 
 
-// ─── Página de configuración ─────────────────────────────────────────────────
+// ─── Settings page ───
 
 export default function ConfiguracionPage() {
   const { user } = useAuth();
@@ -407,9 +406,8 @@ export default function ConfiguracionPage() {
   const [pwMsg, setPwMsg] = useState(null);
   const [pwError, setPwError] = useState(null);
 
-  // Modo oscuro: el estado real vive en AppLayout (aplica el atributo al
-  // documento). Acá solo se refleja vía localStorage + evento, mismo patrón
-  // que el color/foto de avatar.
+  // Dark mode: the real state lives in AppLayout (it sets the document attribute);
+  // here it is mirrored via localStorage + event, like the avatar color/photo.
   const [darkMode, setDarkModeLocal] = useState(leerModoOscuro);
   const [dateFormat, setDateFormatLocal] = useState(() => getDateFormat());
 
@@ -430,8 +428,8 @@ export default function ConfiguracionPage() {
     guardarFormatoFecha(value);
   };
 
-  // foto_perfil viene del backend; localStorage es solo un caché para que el
-  // sidebar no parpadee sin foto antes de que cargue el perfil.
+  // foto_perfil comes from the backend; localStorage is only a cache so the sidebar
+  // does not flicker without a photo before the profile loads.
   useEffect(() => {
     if (perfil) setNombre(perfil.nombre ?? perfil.name ?? user?.name ?? '');
     if (perfil && typeof perfil.foto_perfil === 'string') {
@@ -505,7 +503,7 @@ export default function ConfiguracionPage() {
   const displayName = nombre || perfil?.nombre || user?.name || user?.email || '';
   const pwBloqueado = pwLoading || !pwOld || !isPasswordValid(pwNew) || !pwConfirm;
   const etiquetaRol = obtenerEtiquetaRol(user?.groups ?? [], perfil?.rol);
-  // Los grupos de Cognito mandan; el rol del perfil solo cubre cuando aún no hay grupos.
+  // Cognito groups win; the profile role only applies when there are no groups yet.
   const grupos = user?.groups ?? [];
   const esSoloCliente =
     !['super_admin', 'admin', 'tecnico'].some(r => grupos.includes(r)) &&
@@ -526,9 +524,8 @@ export default function ConfiguracionPage() {
           box-shadow: 0 0 0 2px rgba(156,54,16,0.08);
         }
 
-        /* Grilla de información del sistema: 1 columna en móvil y 2 en escritorio.
-           Cada celda dibuja derecha+abajo y el contenedor sobresale 1px para que
-           el overflow:hidden de la sección recorte los bordes sobrantes. */
+        /* System info grid: 1 column on mobile, 2 on desktop. Each cell draws right+bottom
+           and the container overhangs 1px so the section's overflow:hidden clips extra borders. */
         .config-info-grid {
           display: grid;
           grid-template-columns: minmax(0, 1fr);
@@ -572,7 +569,7 @@ export default function ConfiguracionPage() {
 
       <div style={{ padding: 'var(--space-5)', maxWidth: 1360, width: '100%', margin: '0 auto' }}>
 
-        {/* ── Encabezado ── */}
+        {/* ── Header ── */}
         <div
           style={{
             display: 'flex',
@@ -630,7 +627,7 @@ export default function ConfiguracionPage() {
         </div>
 
 
-        {/* ── 1. Mi perfil e información personal ── */}
+        {/* ── 1. My profile and personal info ── */}
 
         <div style={sectionStyle}>
           <SectionHeader
@@ -639,7 +636,7 @@ export default function ConfiguracionPage() {
             description="Foto de perfil, nombre para mostrar, correo electrónico y color de avatar."
           />
 
-          {/* Bloque superior: Foto + resumen + botón Cambiar foto */}
+          {/* Top block: photo + summary + Change photo button */}
           <div style={{ padding: 18, borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
             {avatarFoto ? (
               <button
@@ -719,11 +716,11 @@ export default function ConfiguracionPage() {
             )}
           </div>
 
-          {/* Bloque inferior: Campos de información personal */}
+          {/* Bottom block: personal info fields */}
           <div style={{ padding: 18 }}>
             {loading ? (
-              // Mismo esqueleto que el formulario: cada texto dentro de un elemento con
-              // la tipografía real (labelStyle / inputStyle), así el alto no cambia.
+              // Same skeleton as the form: each text inside an element with the real
+              // typography (labelStyle / inputStyle) so the height does not change.
               <div aria-busy="true">
                 {[0, 1].map(i => (
                   <div key={i} style={{ marginBottom: 'var(--space-4)' }}>
@@ -774,7 +771,7 @@ export default function ConfiguracionPage() {
                   <div style={{ ...descriptionStyle, marginBottom: 'var(--space-2)' }}>
                     Se usa de fondo para tus iniciales y como borde de tu foto.
                   </div>
-                  {/* Los botones solo muestran color: sin aria-label no tendrían nombre accesible. */}
+                  {/* The buttons only show color: without aria-label they would have no accessible name. */}
                   <div
                     role="group"
                     aria-labelledby="avatar-color-titulo"
@@ -828,7 +825,7 @@ export default function ConfiguracionPage() {
         </div>
 
 
-        {/* ── 2. Preferencias de visualización ── */}
+        {/* ── 2. Display preferences ── */}
 
         <div style={sectionStyle}>
           <SectionHeader
@@ -891,7 +888,7 @@ export default function ConfiguracionPage() {
         </div>
 
 
-        {/* ── 3. Seguridad ── */}
+        {/* ── 3. Security ── */}
 
         <div style={sectionStyle}>
           <SectionHeader
@@ -930,7 +927,7 @@ export default function ConfiguracionPage() {
         </div>
 
 
-        {/* ── 4. Información del sistema (grilla de 2 columnas en escritorio, 1 en móvil) ── */}
+        {/* ── 4. System info (2-column grid on desktop, 1 on mobile) ── */}
 
         <div style={sectionStyle}>
           <SectionHeader
@@ -951,8 +948,7 @@ export default function ConfiguracionPage() {
               </div>
             </div>
 
-            {/* Modelo y refresco de datos son detalle operativo: quien solo consulta
-                (cliente) no sube, edita ni elimina, así que no se le muestran. */}
+            {/* Model and data refresh are operational detail; cliente (read-only) does not see them. */}
             {!esSoloCliente && (
               <div className="config-info-cell">
                 <div style={labelStyle}>Modelo de IA</div>

@@ -9,17 +9,17 @@ import { etiquetaBase } from '../lib/textUtils';
 import { textoPctMedicion } from '../lib/mosaico';
 import { tiempoRelativo } from '../lib/tiempoRelativo';
 
-// ─── Card de galería (patrón Flashcard) ──────────────────────────────────────
-// `contexto` (opcional): texto que antecede a la fecha en el subtítulo, p. ej.
-// "Empresa · Punto" en los resultados de búsqueda; por defecto el punto, solo si
-// la foto tiene nombre propio (el nombre pasa a ser el título).
-// `seleccion` (opcional): { marcada, onToggle(id) } en modo selección. La tarjeta
-// deja de navegar, muestra una casilla y un clic alterna la selección.
+// ─── Gallery card (Flashcard pattern) ───
+// `contexto` (optional): text before the date in the subtitle, e.g. "Empresa · Punto"
+// in search results; by default the point, only if the photo has its own name (the
+// name becomes the title).
+// `seleccion` (optional): { marcada, onToggle(id) } in selection mode. The card stops
+// navigating, shows a checkbox and a click toggles the selection.
 function MedicionCard({ medicion, to, state, contexto, seleccion }) {
   const nivel = medicion.nivel_corrosion ?? 0;
   const color = nivelColor(nivel);
   const nombrePunto = medicion.bloque_nombre ?? 'Sin punto asignado';
-  // Si la foto tiene nombre, es el título y el punto pasa al subtítulo.
+  // If the photo has a name it is the title and the point moves to the subtitle.
   const titulo = medicion.nombre || nombrePunto;
   const prefijo = contexto ?? (medicion.nombre ? nombrePunto : '');
 
@@ -58,7 +58,7 @@ function MedicionCard({ medicion, to, state, contexto, seleccion }) {
         </span>
       )}
 
-      {/* 1. Cabecera: Título en negrita + subtítulo suave */}
+      {/* 1. Header: bold title + soft subtitle */}
       <div>
         <div style={{ ...CARD_TITULO_STYLE, color: 'var(--text-primary)' }}>
           {titulo}
@@ -68,7 +68,7 @@ function MedicionCard({ medicion, to, state, contexto, seleccion }) {
         </div>
       </div>
 
-      {/* 2. Imagen encuadrada con bordes redondeados */}
+      {/* 2. Framed image with rounded corners */}
       <div style={{
         height: 164, background: 'var(--bg-inset)',
         borderRadius: 10, border: '1px solid var(--border)',
@@ -95,7 +95,7 @@ function MedicionCard({ medicion, to, state, contexto, seleccion }) {
           </div>
         )}
 
-        {/* Barra de progreso al pie de la imagen */}
+        {/* Progress bar at the image foot */}
         {medicion.area_corroida_pct != null && (
           <div style={{
             position: 'absolute', bottom: 0, left: 0, right: 0, height: 4,
@@ -113,7 +113,7 @@ function MedicionCard({ medicion, to, state, contexto, seleccion }) {
         )}
       </div>
 
-      {/* 3. Pie: métrica grande + estado a la izquierda, botón píldora CTA a la derecha */}
+      {/* 3. Footer: big metric + status on the left, pill CTA button on the right */}
       <div style={{
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         gap: 10, marginTop: 2,
@@ -152,8 +152,8 @@ function MedicionCard({ medicion, to, state, contexto, seleccion }) {
   );
 }
 
-// Memoizada: `seleccion` llega como objeto nuevo en cada render del padre, así que
-// se compara por contenido (marcada + onToggle, que es estable); el resto por identidad.
+// Memoized: `seleccion` is a new object on every parent render, so it is compared by
+// content (marcada + onToggle, which is stable); the rest by identity.
 function mismasProps(a, b) {
   return a.medicion === b.medicion && a.to === b.to && a.state === b.state && a.contexto === b.contexto
     && Boolean(a.seleccion) === Boolean(b.seleccion)

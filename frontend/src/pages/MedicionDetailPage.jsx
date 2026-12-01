@@ -26,7 +26,7 @@ import Skeleton, { SkeletonLinea } from '../components/Skeleton';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { AvisoEnLinea } from '../components/Aviso';
 
-// ─── Carga Leaflet via CDN ────────────────────────────────────────────────────
+// ─── Leaflet loaded via CDN ───
 function useLeaflet() {
   const [ready, setReady] = useState(!!window.L);
   useEffect(() => {
@@ -39,7 +39,7 @@ function useLeaflet() {
   return ready;
 }
 
-// ─── Mini mapa con la ubicación de la medición ───────────────────────────────
+// ─── Mini map with the measurement location ───
 function MiniMapa({ lat, lng, latReal, lngReal }) {
   const mapRef = useRef(null);
   const instanceRef = useRef(null);
@@ -55,7 +55,7 @@ function MiniMapa({ lat, lng, latReal, lngReal }) {
     });
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(map);
 
-    // Marcador de la planta
+    // Plant marker
     L.marker([lat, lng], {
       icon: L.divIcon({
         html: `<div style="width:12px;height:12px;border-radius:50%;background:#C1460B;border:2px solid white;box-shadow:0 0 8px #C1460B80;"></div>`,
@@ -63,7 +63,7 @@ function MiniMapa({ lat, lng, latReal, lngReal }) {
       }),
     }).addTo(map);
 
-    // Marcador de la foto (si hay GPS exacto diferente al de la planta)
+    // Photo marker (when the exact GPS differs from the plant's)
     if (latReal && lngReal && (Math.abs(latReal - lat) > 0.0001 || Math.abs(lngReal - lng) > 0.0001)) {
       L.marker([latReal, lngReal], {
         icon: L.divIcon({
@@ -75,9 +75,9 @@ function MiniMapa({ lat, lng, latReal, lngReal }) {
 
     instanceRef.current = map;
 
-    // El mapa ocupa el alto de su celda, que depende de la columna derecha y
-    // se define al desplegar la sección: sin invalidateSize Leaflet se queda
-    // con el tamaño inicial y deja mosaicos grises.
+    // The map fills its cell, whose height depends on the right column and is
+    // set when the section expands: without invalidateSize Leaflet keeps its
+    // initial size and shows gray tiles.
     const raf = requestAnimationFrame(() => map.invalidateSize());
     const ro = typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver(() => map.invalidateSize())
@@ -117,11 +117,10 @@ function coordenadaValida(v) {
   return v != null && v !== '' && Number.isFinite(Number(v));
 }
 
-// ─── Caja fija para las vistas Original / Segmentación ──────────────────────
-// Ambas pestañas comparten la misma caja (mismo ancho y relación de aspecto) y
-// la imagen se ajusta adentro con object-fit: contain, así cambiar de pestaña
-// no cambia el tamaño de la imagen ni mueve el layout.
-// Tipografia de la ficha, compartida entre la ficha real y su esqueleto.
+// ─── Fixed box for the Original / Segmentation views ───
+// Both tabs share the same box (width and aspect ratio) and the image fits
+// inside with object-fit: contain, so switching tabs never resizes or shifts the layout.
+// Typography of the detail card, shared by the real card and its skeleton.
 const FICHA_TITULO_STYLE = {
   fontFamily: 'var(--font-ui)', fontWeight: 800, fontSize: 20,
   color: 'var(--text-primary)', letterSpacing: '-0.01em', lineHeight: 1.15,
@@ -145,9 +144,8 @@ const META_VALOR_STYLE = {
   color: 'var(--text-primary)', overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums',
 };
 
-// Esqueleto de la pagina completa: misma rejilla 1.4fr / 1fr, imagen 4:3 y
-// flashcard derecha. Cada texto va dentro de un elemento con la tipografia del
-// real (mismo font-size / line-height / margenes), asi el alto es identico.
+// Full-page skeleton: same 1.4fr / 1fr grid, 4:3 image and right card. Each text
+// sits in an element with the real typography so the height is identical.
 function MedicionDetailSkeleton() {
   const caja = { background: 'var(--bg-card)', border: '1px solid var(--border)' };
   return (
@@ -155,7 +153,7 @@ function MedicionDetailSkeleton() {
       aria-busy="true"
       style={{ padding: 'var(--space-5)', maxWidth: 1600, width: '100%', margin: '0 auto' }}
     >
-      {/* Boton volver: icono 16 + texto sm, padding 6px 0, margen 20 */}
+      {/* Back button: 16 icon + sm text, padding 6px 0, margin 20 */}
       <div style={{
         display: 'inline-flex', alignItems: 'center', gap: 6,
         fontSize: 'var(--text-sm)', fontFamily: 'var(--font-ui)', marginBottom: 20, padding: '6px 0',
@@ -235,17 +233,16 @@ const IMAGEN_FIT_STYLE = {
   objectFit: 'contain', display: 'block',
 };
 
-// ─── Barra de progreso para porcentaje ───────────────────────────────────────
+// ─── Percentage progress bar ───
 function BarraPorcentaje({ valor, color, max = 100 }) {
   return (
     <div style={{ position: 'relative' }}>
       <div style={{
         height: 10, background: 'var(--border)', borderRadius: 5, overflow: 'hidden',
       }}>
-        {/* scaleX y no width: animar width fuerza reflow en cada frame, y esta
-            barra se llena justo cuando la pagina esta ocupada cargando la
-            medicion. El elemento ocupa el ancho completo y se escala desde la
-            izquierda. */}
+        {/* scaleX, not width: animating width reflows every frame, and this bar
+            fills while the page is busy loading. The element spans the full
+            width and scales from the left. */}
         <div style={{
           height: '100%',
           width: '100%',
@@ -261,23 +258,21 @@ function BarraPorcentaje({ valor, color, max = 100 }) {
   );
 }
 
-// ─── Página principal ─────────────────────────────────────────────────────────
+// ─── Main page ───
 export default function MedicionDetailPage() {
   const { idMedicion } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
-  // `?punto=` lo ponen los enlaces de la galería para hallar fotos antiguas.
+  // `?punto=` is set by gallery links to find older photos.
   const [searchParams] = useSearchParams();
   const { medicion, loading, error, noEncontrada, refetch, reemplazar } = useMedicion(idMedicion, searchParams.get('punto'));
-  // El "Punto" viejo (GET /puntos/{id}) fue absorbido por "Bloque" -- no hay
-  // endpoint por-id, así que se trae la lista completa y se filtra
-  // client-side por bloque_id (mismo patrón que el filtro de bloque en
-  // GaleriaPage.jsx).
+  // There is no per-id endpoint for a block, so the full list is fetched and
+  // filtered client-side by bloque_id (same pattern as GaleriaPage.jsx).
   const { bloques } = useBloques(true);
   const [activeTab, setActiveTab] = useState('original');
-  // Zoom/desplazamiento de la foto: compartido por las dos pestañas, así se
-  // conserva al cambiar entre Original y Segmentación (y se reinicia al cambiar de medición).
+  // Photo zoom/pan, shared by both tabs so it survives switching between
+  // Original and Segmentación (reset when the measurement changes).
   const [vistaFoto, setVistaFoto] = useState(VISTA_INICIAL);
   useEffect(() => { setVistaFoto(VISTA_INICIAL); }, [idMedicion]);
   // Readable name in the header breadcrumb (photo name, else its date).
@@ -301,17 +296,16 @@ export default function MedicionDetailPage() {
   const [avisoReanalizar, setAvisoReanalizar] = useState('');
   const { invalidate } = useRefreshKey();
 
-  // Eliminar y renombrar: admins cualquiera de su alcance; el técnico solo las que él tomó (regla del backend).
+  // Delete and rename: admins within their scope; a tecnico only their own (backend rule).
   const puedeEliminar = Boolean(medicion) && puedeGestionarMedicion(user?.groups, user?.sub, medicion);
   const esSuperAdmin = user?.groups?.includes('super_admin');
-  // Zona: nombre de la afiliación dueña de la medición. Un no-super_admin
-  // solo ve mediciones de su propia empresa (scopeado por el backend), así
-  // que su perfil ya alcanza; super_admin resuelve contra la lista completa.
+  // Zone: affiliation that owns the measurement. A non-super_admin only sees
+  // their own company's measurements, so their profile suffices; super_admin
+  // resolves against the full list.
   const { perfil } = useUsuarioPerfil();
   const { empresas } = useEmpresas(esSuperAdmin);
 
-  // Volver a la carpeta (o búsqueda) de la galería de la que se vino,
-  // preservando filtros si vienen del state de navegación
+  // Back to the gallery folder (or search) we came from, keeping filters from navigation state.
   function handleBack() {
     const prevFilters = location.state?.filters;
     navigate(location.state?.volver ?? '/galeria', prevFilters ? { state: prevFilters } : undefined);
@@ -334,8 +328,8 @@ export default function MedicionDetailPage() {
     }
   }
 
-  // Herramienta temporal (super_admin): vuelve a analizar la foto guardada con
-  // el modelo actual. El backend responde con la medición ya actualizada.
+  // Temporary super_admin tool: re-analyzes the stored photo with the current
+  // model. The backend returns the updated measurement.
   async function handleReanalizar() {
     setReanalizando(true);
     setErrorReanalizar('');
@@ -355,15 +349,10 @@ export default function MedicionDetailPage() {
     }
   }
 
-  // Descarga la vista activa (original/segmentación).
-  //
-  // La versión anterior de "original" ponía la URL de S3 directo en
-  // `<a href download>` -- el atributo `download` NO fuerza la descarga en
-  // recursos cross-origin (S3 nunca es el mismo origen que Vercel), así que
-  // el navegador simplemente navegaba a la imagen en vez de guardarla. Las
-  // otras dos vistas sí traían la imagen por `fetch` primero, así que las
-  // tres ahora comparten ese mismo camino -- "original" se descarga tal cual
-  // (sin pasar por canvas, conserva el archivo original byte a byte).
+  // Downloads the active view (original/segmentation). Every view fetches the
+  // image first: `<a download>` does not force a download for cross-origin
+  // resources (S3 is never the same origin), so the browser would just navigate.
+  // "original" is saved as-is (no canvas), byte for byte.
   const [descargandoVista, setDescargandoVista] = useState(false);
   const [errorDescarga, setErrorDescarga] = useState('');
   async function handleDescargarVistaActual() {
@@ -373,9 +362,9 @@ export default function MedicionDetailPage() {
     setDescargandoVista(true);
     let objectUrl;
     try {
-      // Se trae la imagen vía fetch (no <img crossOrigin>) para no depender de que el
-      // navegador re-valide CORS en una respuesta ya cacheada, y sin tocar la URL original
-      // (si es una URL firmada de S3, cualquier query param agregado invalida la firma).
+      // Fetched via fetch (not <img crossOrigin>) so it does not depend on the browser
+      // re-validating CORS on a cached response, and the original URL stays untouched
+      // (a query param added to a signed S3 URL would invalidate the signature).
       const resp = await fetch(medicion.url_imagen, { mode: 'cors', cache: 'no-store' });
       if (!resp.ok) throw new Error(`No se pudo obtener la imagen (HTTP ${resp.status})`);
       const sourceBlob = await resp.blob();
@@ -457,7 +446,7 @@ export default function MedicionDetailPage() {
     }
   }
 
-  // ─── Loading / Error ─────────────────────────────────────────────────────
+  // ─── Loading / Error ───
   if (loading) return <MedicionDetailSkeleton />;
 
   // Not found is a normal outcome (e.g. the measurement was deleted), not a
@@ -513,8 +502,7 @@ export default function MedicionDetailPage() {
   const color = nivelColor(nivel);
   const colorTexto = nivelColorTexto(nivel);
   const bg = nivelBg(nivel);
-  // Tiempo de análisis ≈ subida (medida en el navegador) + procesamiento del
-  // servidor. Solo existe en mediciones nuevas.
+  // Analysis time ≈ upload (measured in the browser) + server processing. New measurements only.
   const fmtSeg = n => n.toFixed(1).replace('.', ',');
   const tiempoAnalisis = (medicion.tiempo_subida_s != null && medicion.tiempo_procesamiento_ms != null)
     ? (() => {
@@ -525,8 +513,7 @@ export default function MedicionDetailPage() {
           : null;
       })()
     : null;
-  // sede/ciudad ya no viajan denormalizados en la medición -- se resuelven
-  // desde el bloque (punto) al que pertenece.
+  // sede/ciudad are not denormalized in the measurement; they are resolved from its bloque (punto).
   const bloqueInfo = bloques.find(b => b.id_bloque === medicion.bloque_id) ?? {};
   const punto = {
     sede: medicion.bloque_nombre ?? bloqueInfo.nombre ?? '',
@@ -535,7 +522,7 @@ export default function MedicionDetailPage() {
   };
   const lat = coordenadaValida(punto.coordenadas?.lat) ? Number(punto.coordenadas.lat) : null;
   const lng = coordenadaValida(punto.coordenadas?.lng) ? Number(punto.coordenadas.lng) : null;
-  // (0, 0) es el valor por defecto de "sin ubicación", no un punto real.
+  // (0, 0) is the "no location" default, not a real point.
   const tieneCoordenadas = lat !== null && lng !== null && !(lat === 0 && lng === 0);
   const clima = medicion.clima;
   const vientoKmh = clima?.viento_kmh ?? clima?.velocidad_viento_kmh;
@@ -556,7 +543,7 @@ export default function MedicionDetailPage() {
   return (
     <div style={{ padding: 'var(--space-5)', maxWidth: 1600, width: '100%', margin: '0 auto' }}>
 
-      {/* Botón volver */}
+      {/* Back button */}
       <button onClick={handleBack} style={{
         display: 'inline-flex', alignItems: 'center', gap: 6,
         background: 'transparent', border: 'none', cursor: 'pointer',
@@ -570,7 +557,7 @@ export default function MedicionDetailPage() {
         Volver a galería
       </button>
 
-      {/* Layout de dos columnas principales */}
+      {/* Two main columns */}
       <div className="detail-grid" style={{
         display: 'grid',
         gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)',
@@ -578,10 +565,10 @@ export default function MedicionDetailPage() {
         alignItems: 'start',
       }}>
 
-        {/* ── Columna izquierda: imagen con tabs Original / Segmentación + Notas ── */}
+        {/* ── Left column: image with Original / Segmentación tabs + Notes ── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3-5)' }}>
           <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
-            {/* Tabs: control segmentado (pista hundida + segmento activo elevado) */}
+            {/* Tabs: segmented control (sunken track + raised active segment) */}
             <div style={{ padding: '12px 20px 0' }}>
               <div role="tablist" aria-label="Vista de la imagen" className="detalle-tabs"
                 style={{ '--tab-color': color }}>
@@ -600,7 +587,7 @@ export default function MedicionDetailPage() {
               </div>
             </div>
 
-            {/* Contenido del tab */}
+            {/* Tab content */}
             <div style={{ padding: 20 }}>
               {activeTab === 'original' && (
                 medicion.url_imagen ? (
@@ -638,7 +625,7 @@ export default function MedicionDetailPage() {
             </div>
           </div>
 
-          {/* Notas */}
+          {/* Notes */}
           {medicion.notas && (
             <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 12, padding: '14px 20px' }}>
               <SectionTitle>Notas</SectionTitle>
@@ -649,7 +636,7 @@ export default function MedicionDetailPage() {
           )}
         </div>
 
-        {/* ── Columna derecha: Flashcard de la medición (sin huecos entre tarjetas) ── */}
+        {/* ── Right column: measurement flashcard (no gaps between cards) ── */}
         <div style={{
           background: 'var(--bg-card)',
           border: '1px solid var(--border)',
@@ -660,7 +647,7 @@ export default function MedicionDetailPage() {
           gap: 16,
           boxShadow: 'var(--shadow-sm)',
         }}>
-          {/* 1. Cabecera: Título (Punto) + Subtítulo (Zona · Ciudad · Fecha) */}
+          {/* 1. Header: title (Punto) + subtitle (Zone · City · Date) */}
           <div>
             <div style={FICHA_TITULO_STYLE}>
               {medicion.nombre || (punto.sede ?? 'Punto sin nombre')}
@@ -670,7 +657,7 @@ export default function MedicionDetailPage() {
             </div>
           </div>
 
-          {/* 2. Bloque central encuadrado: Veredicto + Barra de progreso de área corroída */}
+          {/* 2. Framed center block: verdict + corroded-area progress bar */}
           <div style={{
             background: bg,
             border: `1px solid ${color}45`,
@@ -715,7 +702,7 @@ export default function MedicionDetailPage() {
             )}
             <NotaPctAproximado />
 
-            {/* Metadatos secundarios compactos dentro de la caja central */}
+            {/* Compact secondary metadata inside the center box */}
             <div style={{
               display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10,
               paddingTop: 12, marginTop: 2, borderTop: `1px solid ${color}25`,
@@ -726,7 +713,7 @@ export default function MedicionDetailPage() {
               <MetaItem label="Antigüedad" value={tiempoRelativo(medicion.timestamp)} />
             </div>
 
-            {/* Desplegable de Información meteorológica dentro de la flashcard */}
+            {/* Weather information dropdown inside the flashcard */}
             {tieneClima && (
               <div style={{
                 paddingTop: 8, marginTop: 2, borderTop: `1px solid ${color}25`,
@@ -765,7 +752,7 @@ export default function MedicionDetailPage() {
             )}
           </div>
 
-          {/* 3. Pie de la flashcard: Acciones rápidas (píldoras) */}
+          {/* 3. Flashcard footer: quick actions (pills) */}
           <div style={{
             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
             gap: 10, flexWrap: 'wrap',
@@ -808,7 +795,7 @@ export default function MedicionDetailPage() {
         </div>
       </div>
 
-      {/* ── Sección Desplegable: Más opciones y detalles técnicos ── */}
+      {/* ── Collapsible section: more options and technical details ── */}
       <div style={{
         marginTop: 24,
         background: 'var(--bg-card)',
@@ -849,8 +836,7 @@ export default function MedicionDetailPage() {
             gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr)',
             gap: 20,
           }}>
-            {/* Ubicación y mapa: la celda se estira al alto de la columna
-                derecha (referencia + gestión) y el mapa llena ese alto. */}
+            {/* Location and map: the cell stretches to the right column height and the map fills it. */}
             <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
               <SectionTitle>Ubicación geográfica del punto</SectionTitle>
               <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -871,9 +857,9 @@ export default function MedicionDetailPage() {
               )}
             </div>
 
-            {/* Tiempo + Referencia ISO + Gestión */}
+              {/* Time + ISO reference + management */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {/* Tiempo de análisis: solo en mediciones nuevas (las viejas no lo guardaron) */}
+              {/* Analysis time: new measurements only (older ones did not store it) */}
               {tiempoAnalisis && (
                 <div>
                   <SectionTitle>Tiempo de análisis</SectionTitle>
@@ -885,7 +871,7 @@ export default function MedicionDetailPage() {
                   </div>
                 </div>
               )}
-              {/* Comparación con el análisis original (solo si se reanalizó) */}
+              {/* Comparison with the original analysis (only if re-analyzed) */}
               {comparacion && (
                 <div>
                   <SectionTitle>Reanálisis</SectionTitle>
@@ -897,7 +883,7 @@ export default function MedicionDetailPage() {
                   </div>
                 </div>
               )}
-              {/* Referencia técnica ISO 10289: tarjetas estructuradas con barra de color */}
+              {/* ISO 10289 technical reference: structured cards with a color bar */}
               <div>
                 <SectionTitle>Escala de referencia (ISO 10289)</SectionTitle>
                 <div style={{
@@ -944,11 +930,11 @@ export default function MedicionDetailPage() {
                 </div>
               </div>
 
-              {/* Acciones de gestión y navegación */}
+              {/* Management and navigation actions */}
               <div>
                 <SectionTitle>Gestión de la medición</SectionTitle>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                  {/* Renombrar la foto: mismo permiso que eliminar (el backend lo exige). */}
+                  {/* Rename the photo: same permission as delete (the backend requires it). */}
                   {puedeEliminar && (
                     <NombreFoto
                       idMedicion={idMedicion}
@@ -961,7 +947,7 @@ export default function MedicionDetailPage() {
                     {shareMsg || 'Copiar enlace'}
                   </ActionButton>
 
-                  {/* Reintentar análisis: herramienta temporal, solo super_admin. */}
+                  {/* Re-analyze: temporary tool, super_admin only. */}
                   {esSuperAdmin && (
                     <>
                       <ActionButton
@@ -997,7 +983,7 @@ export default function MedicionDetailPage() {
                     </>
                   )}
 
-                  {/* Eliminar: super_admin, admin y tecnico */}
+                  {/* Delete: super_admin, admin and tecnico */}
                   {puedeEliminar && (
                     <>
                       <ActionButton
@@ -1044,7 +1030,7 @@ export default function MedicionDetailPage() {
   );
 }
 
-// ─── Subcomponentes auxiliares ─────────────────────────────────────────────────
+// ─── Helper subcomponents ───
 function SectionTitle({ children }) {
   return (
     <div style={{
@@ -1079,14 +1065,13 @@ function MetaItem({ label, value }) {
 
 const NOMBRE_MAX = 80;
 
-// Campo para renombrar la foto (PATCH). Guardar queda inactivo mientras el
-// texto no cambie; vacío quita el nombre. Tras guardar se invalida la caché
-// global y el título de la cabecera se actualiza solo.
+// Field to rename the photo (PATCH). Save stays disabled until the text changes;
+// empty removes the name. After saving, the global cache is invalidated and the header title updates.
 function NombreFoto({ idMedicion, bloqueId, actual, onGuardado }) {
   const [valor, setValor] = useState(actual);
   const [guardando, setGuardando] = useState(false);
   const [estado, setEstado] = useState(null); // { ok: bool, msg: string }
-  const sinCambios = valor.split(/\s+/).join(' ').trim() === actual;  // el backend también colapsa espacios
+  const sinCambios = valor.split(/\s+/).join(' ').trim() === actual;  // the backend also collapses spaces
 
   async function guardar(e) {
     e.preventDefault();

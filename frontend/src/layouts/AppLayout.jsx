@@ -10,18 +10,18 @@ export default function AppLayout() {
   const { logout } = useAuth();
   const { pathname } = useLocation();
 
-  // Estado del sidebar — persiste en localStorage
+  // Sidebar state, persisted in localStorage
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem('corria-sidebar-collapsed') === 'true'
   );
 
-  // Modo oscuro — persiste en localStorage
+  // Dark mode, persisted in localStorage
   const [darkMode, setDarkMode] = useState(leerModoOscuro);
 
-  // Estado del sidebar en móvil (overlay)
+  // Mobile sidebar state (overlay)
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Detectar si es móvil con resize listener
+  // Detect mobile with a resize listener
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
 
   useEffect(() => {
@@ -30,7 +30,7 @@ export default function AppLayout() {
     return () => window.removeEventListener('resize', handler);
   }, []);
 
-  // Aplicar tema al documento raíz
+  // Apply the theme to the root document
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
@@ -43,20 +43,20 @@ export default function AppLayout() {
     window.dispatchEvent(new CustomEvent('corria-darkmode', { detail: siguiente }));
   };
 
-  // El selector "Modo de visualización" en Configuración cambia el tema
-  // desde ahí -- se escucha el mismo evento que se dispara arriba.
+  // The "Modo de visualización" selector in Configuración changes the theme from
+  // there; listen to the same event dispatched above.
   useEffect(() => {
     const handler = (e) => setDarkMode(e.detail);
     window.addEventListener('corria-darkmode', handler);
     return () => window.removeEventListener('corria-darkmode', handler);
   }, []);
 
-  // Persistir estado del sidebar
+  // Persist sidebar state
   useEffect(() => {
     localStorage.setItem('corria-sidebar-collapsed', collapsed);
   }, [collapsed]);
 
-  // Cerrar sidebar móvil al cambiar a escritorio
+  // Close the mobile sidebar when switching to desktop
   useEffect(() => {
     if (!isMobile) setMobileOpen(false);
   }, [isMobile]);
@@ -69,7 +69,7 @@ export default function AppLayout() {
     }
   }
 
-  // En móvil el sidebar colapsado significa que está cerrado (overlay)
+  // On mobile a collapsed sidebar means closed (overlay)
   const sidebarCollapsed = isMobile ? !mobileOpen : collapsed;
 
   return (
@@ -79,7 +79,7 @@ export default function AppLayout() {
       overflow: 'hidden',
       background: 'var(--bg-page)',
     }}>
-      {/* Backdrop para móvil */}
+      {/* Mobile backdrop */}
       {isMobile && mobileOpen && (
         <div
           onClick={() => setMobileOpen(false)}
@@ -99,7 +99,7 @@ export default function AppLayout() {
         onLogout={logout}
       />
 
-      {/* Área principal: header + contenido */}
+      {/* Main area: header + content */}
       <div style={{
         flex: 1,
         display: 'flex',

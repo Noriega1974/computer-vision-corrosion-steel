@@ -2,10 +2,10 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { IconoInfo } from './Iconos';
 
-// El porcentaje de área corroída depende del encuadre de la foto, aunque se
-// mida sobre la placa; esta nota breve acompaña el resultado y enlaza a la
-// explicación con ejemplo real en "¿Qué es PixelRust?". Es el único sitio con
-// este texto: Upload, la cola de lote y la ficha usan este componente.
+// The corroded-area percentage depends on the photo framing even when measured over
+// the plate; this short note accompanies the result and links to the worked example in
+// "¿Qué es PixelRust?". The only place with this text: Upload, the batch queue and the
+// detail card all use this component.
 export const TEXTO_PCT_APROXIMADO =
   'Valor aproximado: depende del encuadre de la foto y no reemplaza una inspección en sitio.';
 

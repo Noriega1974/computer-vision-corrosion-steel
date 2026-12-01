@@ -1,5 +1,5 @@
-// Tipografia compartida de las tarjetas de galeria (CarpetaCard, MedicionCard)
-// y de sus esqueletos: asi el alto de cada linea es el mismo cargado o no.
+// Typography shared by the gallery cards (CarpetaCard, MedicionCard) and their skeletons,
+// so each line's height is the same loaded or not.
 export const CARD_TITULO_STYLE = {
   fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: 15, lineHeight: 1.2,
   whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',

@@ -11,19 +11,13 @@ const AVATAR_STORAGE_KEY = 'corria-avatar-color';
 const NAME_STORAGE_KEY = 'corria-display-name';
 const FOTO_STORAGE_KEY = 'corria-avatar-foto';
 
-// Las claves de localStorage eran globales (sin el email de por medio), asi
-// que el Sidebar mostraba la foto/nombre/color del ULTIMO usuario que los
-// habia guardado en ese navegador -- si el Usuario A subia una foto y
-// despues el Usuario B iniciaba sesion en la misma maquina, veia la foto de
-// A hasta que entrara a Configuracion (unico lugar que si corregia contra
-// el backend). Cada clave ahora incluye el email de la sesion activa.
+// localStorage keys include the active session's email, so a different user on the
+// same browser never sees the previous user's photo, name or color.
 function claveDeUsuario(base, email) {
   return email ? `${base}:${email}` : base;
 }
 
-// ─────────────────────────────────────────────────────────────
-// ITEMS DE NAVEGACIÓN
-// ─────────────────────────────────────────────────────────────
+// ── NAVIGATION ITEMS ──
 
 const NAV_ITEMS = [
   {
@@ -77,17 +71,14 @@ const NAV_ITEMS = [
   { divider: true },
 
   {
-    // Incluye "Mi perfil" (foto, nombre, contraseña) -- ya no es pestaña
-    // aparte, así que sin `roles` queda visible para los 4 roles.
+    // Includes "Mi perfil" (photo, name, password); without `roles` it is visible to all 4 roles.
     path: '/configuracion',
     icon: IconoAjustes,
     label: 'Configuración',
   },
 ];
 
-// ─────────────────────────────────────────────────────────────
-// UTILIDADES
-// ─────────────────────────────────────────────────────────────
+// ── UTILITIES ──
 
 function getInitials(name = '') {
   const parts = name.trim().split(/\s+/);
@@ -118,9 +109,7 @@ function getPrimaryRole(groups = []) {
   return null;
 }
 
-// ─────────────────────────────────────────────────────────────
-// ITEM DE NAVEGACIÓN
-// ─────────────────────────────────────────────────────────────
+// ── NAVIGATION ITEM ──
 
 function NavItem({ item, collapsed }) {
   const location = useLocation();
@@ -172,13 +161,11 @@ function NavItem({ item, collapsed }) {
             ? 'center'
             : 'flex-start',
 
-          // background, border, box-shadow y color viven en index.css
-          // (.sidebar-nav-item / .is-active). Si se declaran aca tambien,
-          // el estilo inline le gana por especificidad a la regla :hover
-          // y el hover deja de verse.
+          // background, border, box-shadow and color live in index.css
+          // (.sidebar-nav-item / .is-active); inline values would beat :hover.
         }}
       >
-        {/* Indicador lateral del elemento activo */}
+        {/* Active item side indicator */}
         {isActive && (
           <span
             style={{
@@ -235,9 +222,7 @@ function NavItem({ item, collapsed }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// SIDEBAR
-// ─────────────────────────────────────────────────────────────
+// ── SIDEBAR ──
 
 export default function Sidebar({
   collapsed,
@@ -253,9 +238,7 @@ export default function Sidebar({
   const fotoKey = claveDeUsuario(FOTO_STORAGE_KEY, user?.email);
   const nameKey = claveDeUsuario(NAME_STORAGE_KEY, user?.email);
 
-  // ───────────────────────────────────────────────────────────
-  // AVATAR
-  // ───────────────────────────────────────────────────────────
+  // ── AVATAR ──
 
   const [avatarColor, setAvatarColor] =
     React.useState(
@@ -273,9 +256,7 @@ export default function Sidebar({
         ) ?? ''
     );
 
-  // ───────────────────────────────────────────────────────────
-  // NOMBRE
-  // ───────────────────────────────────────────────────────────
+  // ── NAME ──
 
   const [displayName, setDisplayName] =
     React.useState(
@@ -285,9 +266,8 @@ export default function Sidebar({
         ) || ''
     );
 
-  // Fuente de verdad real: el perfil del backend (por usuario), no el
-  // cache de localStorage -- corrige de entrada aunque la persona nunca
-  // haya entrado a Configuracion en este navegador.
+  // The backend profile (per user) is the source of truth, not the localStorage
+  // cache; this corrects it even if the user never opened Configuracion here.
   React.useEffect(() => {
     if (!perfil) return;
 
@@ -303,9 +283,7 @@ export default function Sidebar({
     }
   }, [perfil, user?.name, fotoKey, nameKey]);
 
-  // ───────────────────────────────────────────────────────────
-  // ESCUCHAR CAMBIOS DEL AVATAR
-  // ───────────────────────────────────────────────────────────
+  // ── LISTEN FOR AVATAR CHANGES ──
 
   React.useEffect(() => {
     const handler = e => {
@@ -343,9 +321,7 @@ export default function Sidebar({
     };
   }, []);
 
-  // ───────────────────────────────────────────────────────────
-  // ESCUCHAR CAMBIOS DEL NOMBRE
-  // ───────────────────────────────────────────────────────────
+  // ── LISTEN FOR NAME CHANGES ──
 
   React.useEffect(() => {
     const handler = e => {
@@ -365,8 +341,7 @@ export default function Sidebar({
     };
   }, []);
 
-  // Si no hay nombre guardado (para ESTE usuario), utilizar el nombre de
-  // Cognito mientras se resuelve el perfil real de arriba.
+  // With no stored name for THIS user, use the Cognito name until the profile resolves.
   React.useEffect(() => {
     if (
       !localStorage.getItem(nameKey) &&
@@ -376,17 +351,13 @@ export default function Sidebar({
     }
   }, [user?.name, nameKey]);
 
-  // ───────────────────────────────────────────────────────────
-  // ROL
-  // ───────────────────────────────────────────────────────────
+  // ── ROLE ──
 
   const groups = user?.groups ?? [];
 
   const rol = getPrimaryRole(groups);
 
-  // ───────────────────────────────────────────────────────────
-  // FILTRAR OPCIONES SEGÚN ROL
-  // ───────────────────────────────────────────────────────────
+  // ── FILTER OPTIONS BY ROLE ──
 
   const visibleItems = NAV_ITEMS.filter(item => {
     if (item.divider) return true;
@@ -398,9 +369,7 @@ export default function Sidebar({
     );
   });
 
-  // ───────────────────────────────────────────────────────────
-  // LIMPIAR DIVISORES
-  // ───────────────────────────────────────────────────────────
+  // ── CLEAN UP DIVIDERS ──
 
   const filteredItems =
     visibleItems.filter(
@@ -420,9 +389,7 @@ export default function Sidebar({
       }
     );
 
-  // ───────────────────────────────────────────────────────────
-  // ESTILOS DEL SIDEBAR
-  // ───────────────────────────────────────────────────────────
+  // ── SIDEBAR STYLES ──
 
   const sidebarStyle = isMobile
     ? {
@@ -447,9 +414,7 @@ export default function Sidebar({
           '12px 0 40px rgba(15,45,90,0.18)',
       }
     : {
-        // IMPORTANTE:
-        // evita que el nuevo fondo del dashboard
-        // tape visualmente el sidebar.
+        // Keeps the dashboard background from visually covering the sidebar.
         position: 'relative',
 
         width: collapsed
@@ -466,9 +431,7 @@ export default function Sidebar({
         overflow: 'hidden',
       };
 
-  // ───────────────────────────────────────────────────────────
-  // RENDER
-  // ───────────────────────────────────────────────────────────
+  // ── RENDER ──
 
   return (
     <aside
@@ -501,9 +464,7 @@ export default function Sidebar({
             : '6px 0 28px rgba(15,45,90,0.055)',
       }}
     >
-      {/* ─────────────────────────────────────────────────────
-          BRILLO DECORATIVO DEL SIDEBAR
-      ───────────────────────────────────────────────────── */}
+      {/* ── DECORATIVE GLOW ── */}
 
       <div
         style={{
@@ -528,7 +489,7 @@ export default function Sidebar({
         }}
       />
 
-      {/* Segundo brillo */}
+      {/* Second glow */}
       <div
         style={{
           position: 'absolute',
@@ -550,9 +511,7 @@ export default function Sidebar({
         }}
       />
 
-      {/* ─────────────────────────────────────────────────────
-          LOGO + BOTÓN
-      ───────────────────────────────────────────────────── */}
+      {/* ── LOGO + BUTTON ── */}
 
       <div
         style={{
@@ -582,7 +541,7 @@ export default function Sidebar({
           zIndex: 1,
         }}
       >
-        {/* Logo / nombre: lleva al inicio (dashboard) */}
+        {/* Logo / name: links to the dashboard */}
         {(!collapsed || isMobile) && (
           <Link
             to="/dashboard"
@@ -630,7 +589,7 @@ export default function Sidebar({
           </Link>
         )}
 
-        {/* Botón colapsar */}
+        {/* Collapse button */}
         <button
           onClick={onToggle}
           title={
@@ -692,9 +651,7 @@ export default function Sidebar({
         </button>
       </div>
 
-      {/* ─────────────────────────────────────────────────────
-          NAVEGACIÓN
-      ───────────────────────────────────────────────────── */}
+      {/* ── NAVIGATION ── */}
 
       <nav
         style={{
@@ -737,9 +694,7 @@ export default function Sidebar({
         )}
       </nav>
 
-      {/* ─────────────────────────────────────────────────────
-          USUARIO + LOGOUT
-      ───────────────────────────────────────────────────── */}
+      {/* ── USER + LOGOUT ── */}
 
       <div
         style={{
@@ -755,9 +710,7 @@ export default function Sidebar({
           zIndex: 1,
         }}
       >
-        {/* ───────────────────────────────────────────────
-            USUARIO EXPANDIDO
-        ─────────────────────────────────────────────── */}
+        {/* ── EXPANDED USER ── */}
 
         {(!collapsed || isMobile) &&
           user && (
@@ -853,7 +806,7 @@ export default function Sidebar({
                 </div>
               )}
 
-              {/* Información */}
+              {/* Info */}
               <div
                 style={{
                   overflow: 'hidden',
@@ -915,9 +868,7 @@ export default function Sidebar({
             </div>
           )}
 
-        {/* ───────────────────────────────────────────────
-            AVATAR COLAPSADO
-        ─────────────────────────────────────────────── */}
+        {/* ── COLLAPSED AVATAR ── */}
 
         {collapsed &&
           !isMobile &&
@@ -982,9 +933,7 @@ export default function Sidebar({
             </div>
           )}
 
-        {/* ───────────────────────────────────────────────
-            LOGOUT
-        ─────────────────────────────────────────────── */}
+        {/* ── LOGOUT ── */}
 
         <button
           className="sidebar-nav-item"

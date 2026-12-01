@@ -2,11 +2,11 @@ import React from 'react';
 import Skeleton, { SkeletonLinea } from './Skeleton';
 
 /**
- * Fallback de Suspense mientras se descarga el chunk de una ruta.
+ * Suspense fallback while a route's chunk downloads.
  *
- * Es un esqueleto generico de pagina (barra de titulo + tarjetas) y no un
- * spinner: se monta dentro del layout, con el sidebar ya presente, asi que
- * ocupa el ancho disponible sin depender del alto de la ventana.
+ * A generic page skeleton (title bar + cards), not a spinner: it mounts inside the
+ * layout with the sidebar already present, so it fills the available width without
+ * depending on the window height.
  */
 export default function RouteFallback() {
   return (

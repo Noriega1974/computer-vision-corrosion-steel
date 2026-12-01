@@ -12,15 +12,13 @@ import {
   EJEMPLO_PCT_FONDO,
 } from '../lib/ejemploGuia';
 
-// Guía de la aplicación: qué es PixelRust, por qué existe, cómo se usa, cómo
-// se lee el resultado, qué permite cada nivel de cuenta y qué tan preciso es
-// el modelo. Página de lectura: una columna tranquila, títulos h2/h3 (el h1 lo
-// pone PageHeader) y tablas semánticas. Los rangos de nivel salen de NIVELES
-// (statusUtils), no se copian a mano.
+// App guide: what PixelRust is, why it exists, how to use it, how to read the result,
+// what each account level allows and how accurate the model is. A reading page: one
+// calm column, h2/h3 headings (PageHeader provides the h1) and semantic tables.
+// Level ranges come from NIVELES (statusUtils), not copied by hand.
 
-// URL del video del proyecto. Mientras esté vacía se muestra el marcador de
-// posición; al pegar aquí un enlace de inserción (por ejemplo
-// https://www.youtube.com/embed/ID) la página renderiza el video sola.
+// Project video URL. While empty a placeholder is shown; paste an embed link
+// (e.g. https://www.youtube.com/embed/ID) and the page renders the video.
 const VIDEO_URL = '';
 
 const SECCIONES = [
@@ -102,8 +100,7 @@ const ROLES = [
   },
 ];
 
-// Cifras del conjunto de prueba final (1.245 fotos), confirmadas por el
-// equipo el 2026-10-26.
+// Figures from the final test set (1,245 photos).
 const METRICAS = [
   { nombre: 'IoU', yolo: '0,612', unet: '0,797' },
   { nombre: 'F1', yolo: '0,759', unet: '0,887' },
@@ -111,7 +108,7 @@ const METRICAS = [
   { nombre: 'Fotos con corrosión en las que la detecta', yolo: '99,7%', unet: '99,7%' },
 ];
 
-// ── Estilos ──────────────────────────────────────────────────────────────────
+// ── Styles ──
 
 const MEDIDA = '68ch';
 
@@ -166,7 +163,7 @@ const listaCelda = {
   margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4,
 };
 
-// ── Piezas ───────────────────────────────────────────────────────────────────
+// ── Pieces ──
 
 function Seccion({ id, titulo, children }) {
   return (
@@ -181,40 +178,38 @@ function Seccion({ id, titulo, children }) {
   );
 }
 
-// Nombre de un control tal como aparece en pantalla.
+// Name of a control as it appears on screen.
 function Ui({ children }) {
   return <strong style={{ fontWeight: 650, color: 'var(--text-primary)' }}>{children}</strong>;
 }
 
 function TablaConMarco({ etiqueta, children }) {
   return (
-    // Región enfocable: en pantallas angostas la tabla se desplaza en
-    // horizontal y debe poder recorrerse con el teclado.
+    // Focusable region: on narrow screens the table scrolls horizontally and must be keyboard-reachable.
     <div role="region" aria-label={etiqueta} tabIndex={0} style={marcoTabla}>
       {children}
     </div>
   );
 }
 
-// ── Página ───────────────────────────────────────────────────────────────────
+// ── Page ──
 
 function desplazarAAncla(hash) {
   let id = hash.slice(1);
-  try { id = decodeURIComponent(id); } catch { /* ancla mal codificada: se usa tal cual */ }
+  try { id = decodeURIComponent(id); } catch { /* malformed anchor: use as is */ }
   document.getElementById(id)?.scrollIntoView({ block: 'start' });
 }
 
 export default function QuePixelRustPage() {
-  // Las páginas se cargan con lazy(): al llegar desde otra ruta con #ancla el
-  // navegador intenta saltar antes de que exista la sección. Se desplaza aquí,
-  // ya montada la página, y también al pulsar los enlaces del índice (que son
-  // <Link> y cambian `hash` sin recargar).
+  // Pages load with lazy(): arriving with an #anchor, the browser tries to jump before
+  // the section exists. Scroll here once mounted, and on index link clicks (<Link>s
+  // that change `hash` without reloading).
   const { hash } = useLocation();
   useEffect(() => {
     if (hash) desplazarAAncla(hash);
   }, [hash]);
-  // Pulsar un enlace cuyo hash ya es el actual no cambia `hash`, así que el
-  // efecto no corre: se desplaza aquí para que el enlace siempre responda.
+  // Clicking a link whose hash is already current does not change `hash`, so the
+  // effect does not run; scroll here so the link always responds.
   const alPulsarAncla = (destino) => () => {
     if (destino === hash) desplazarAAncla(destino);
   };
@@ -224,7 +219,7 @@ export default function QuePixelRustPage() {
       maxWidth: 820, margin: '0 auto', padding: '24px 16px 72px',
       display: 'flex', flexDirection: 'column', gap: 44,
     }}>
-      {/* Presentación */}
+      {/* Intro */}
       <section
         aria-label="Presentación"
         style={{
@@ -272,7 +267,7 @@ export default function QuePixelRustPage() {
         </nav>
       </section>
 
-      {/* Por qué existe */}
+      {/* Why it exists */}
       <Seccion id="por-que" titulo="Por qué existe">
         <p style={parrafo}>
           La corrosión del acero galvanizado avanza sin aviso y, sin un monitoreo constante,
@@ -292,7 +287,7 @@ export default function QuePixelRustPage() {
         </p>
       </Seccion>
 
-      {/* Cómo funciona */}
+      {/* How it works */}
       <Seccion id="como-funciona" titulo="Cómo funciona">
         <p style={parrafoSecundario}>De la foto al registro, en cinco pasos.</p>
         <ol style={{ ...lista, gap: 14 }}>
@@ -324,7 +319,7 @@ export default function QuePixelRustPage() {
         </p>
       </Seccion>
 
-      {/* Cómo se calcula el % (pipeline visual con fotos reales) */}
+      {/* How the % is computed (visual pipeline with real photos) */}
       <Seccion id="como-se-calcula" titulo="Cómo se calcula el porcentaje de corrosión">
         <p style={parrafo}>
           Para evitar que el piso, el soporte o el fondo diluyan la medición, PixelRust ejecuta un
@@ -332,7 +327,7 @@ export default function QuePixelRustPage() {
           metálica y luego mide qué proporción de esa placa presenta corrosión.
         </p>
 
-        {/* Tarjeta de fórmula visual */}
+        {/* Visual formula card */}
         <div
           style={{
             background: 'var(--bg-inset)',
@@ -351,7 +346,7 @@ export default function QuePixelRustPage() {
           <strong>% de área corroída</strong> = (Píxeles con corrosión dentro de la placa ÷ Píxeles totales de la placa) × 100
         </div>
 
-        {/* Secuencia visual en 3 pasos con imágenes reales del modelo */}
+        {/* 3-step visual sequence with real model images */}
         <div
           style={{
             display: 'grid',
@@ -411,7 +406,7 @@ export default function QuePixelRustPage() {
           ))}
         </div>
 
-        {/* Sobre qué se mide y cómo encuadrar */}
+        {/* What is measured and how to frame it */}
         <h3 style={h3Style}>¿Sobre qué se mide el porcentaje?</h3>
         <p style={parrafo}>
           PixelRust mide sobre la <strong>placa</strong> cuando logra reconocerla. Si no la reconoce,
@@ -475,7 +470,7 @@ export default function QuePixelRustPage() {
         </ul>
       </Seccion>
 
-      {/* Guía rápida */}
+      {/* Quick guide */}
       <Seccion id="guia" titulo="Guía rápida de uso">
         <h3 style={h3Style}>Registrar una medición</h3>
         <ol style={lista}>
@@ -579,7 +574,7 @@ export default function QuePixelRustPage() {
         </p>
       </Seccion>
 
-      {/* Cómo leer el resultado */}
+      {/* How to read the result */}
       <Seccion id="resultado" titulo="Cómo leer el resultado">
         <p style={parrafo}>
           El <strong>área corroída</strong> es el porcentaje de la superficie de la placa que el modelo
@@ -643,7 +638,7 @@ export default function QuePixelRustPage() {
         </ul>
       </Seccion>
 
-      {/* Niveles de cuenta */}
+      {/* Account levels */}
       <Seccion id="cuentas" titulo="Niveles de cuenta">
         <p style={parrafo}>
           Cada cuenta pertenece a una afiliación, la organización a la que pertenece el usuario. Salvo
@@ -686,7 +681,7 @@ export default function QuePixelRustPage() {
         </p>
       </Seccion>
 
-      {/* Precisión */}
+      {/* Accuracy */}
       <Seccion id="precision" titulo="Precisión del modelo">
         <p style={parrafo}>
           El modelo que analiza las fotos hoy es una red <strong>U-Net</strong>, diseñada
