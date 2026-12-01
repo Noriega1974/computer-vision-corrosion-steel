@@ -227,3 +227,35 @@ def test_api_usuarios_lee_bloques_para_contar_los_puntos_de_la_zona():
     sobre_bloques = [s for s in dyn if "Bloques" in str(s["Resource"])]
     assert sobre_bloques and not any(a in ("dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem")
                                      for s in sobre_bloques for a in _acciones(s))
+
+
+def _usuarios_fn(t):
+    fns = t.find_resources("AWS::Lambda::Function", {"Properties": {"FunctionName": "pf-corrosion-api-usuarios"}})
+    assert len(fns) == 1
+    return next(iter(fns.values()))["Properties"]
+
+
+def test_demo_sin_contexto_no_define_variables():
+    env = _usuarios_fn(_plantilla())["Environment"]["Variables"]
+    assert "DEMO_EMAIL" not in env and "DEMO_PASSWORD" not in env
+
+
+def test_demo_con_contexto_pasa_email_y_password():
+    env = _usuarios_fn(_plantilla(demo_email="demo@example.com", demo_password="Secreto123"))["Environment"]["Variables"]
+    assert env["DEMO_EMAIL"] == "demo@example.com" and env["DEMO_PASSWORD"] == "Secreto123"
+
+
+def test_demo_solo_email_no_define_password():
+    env = _usuarios_fn(_plantilla(demo_email="demo@example.com"))["Environment"]["Variables"]
+    assert env["DEMO_EMAIL"] == "demo@example.com" and "DEMO_PASSWORD" not in env
+
+
+def test_api_usuarios_puede_verificar_la_cuenta_demo_en_cognito():
+    t = _plantilla()
+    acciones = set()
+    for pol in t.find_resources("AWS::IAM::Policy").values():
+        for st in pol["Properties"]["PolicyDocument"]["Statement"]:
+            a = st["Action"]
+            acciones |= set(a if isinstance(a, list) else [a])
+    assert {"cognito-idp:AdminGetUser", "cognito-idp:AdminListGroupsForUser",
+            "cognito-idp:AdminUpdateUserAttributes"} <= acciones

@@ -531,11 +531,45 @@ def _handle_cleanup() -> dict:
     return {"statusCode": 200, "body": json.dumps({"deshabilitados": len(deshabilitados)})}
 
 
+# ── Demo account backup (daily job) ──
+
+def _verificar_cuenta_demo() -> None:
+    """Keep the demo account usable if someone altered it by hand: enabled, in group `demo`, original email (verified) and, when DEMO_PASSWORD is set, its permanent password. No-op without DEMO_EMAIL. Never raises: a failure here must not stop the collaborator cleanup."""
+    email = (os.environ.get("DEMO_EMAIL") or "").strip()
+    if not email:
+        return
+    try:
+        fila = _buscar_por_email(email)
+        # The row's sub still finds the user if its Cognito email was changed.
+        username = (fila or {}).get("cognito_sub") or email
+        usuario = cognito.admin_get_user(UserPoolId=USER_POOL_ID, Username=username)
+        atributos = {a["Name"]: a["Value"] for a in usuario.get("UserAttributes", [])}
+        if not usuario.get("Enabled", True):
+            cognito.admin_enable_user(UserPoolId=USER_POOL_ID, Username=username)
+            logger.warning("Cuenta demo estaba deshabilitada: habilitada")
+        grupos = cognito.admin_list_groups_for_user(UserPoolId=USER_POOL_ID, Username=username).get("Groups", [])
+        if ROL_DEMO not in {g.get("GroupName") for g in grupos}:
+            cognito.admin_add_user_to_group(UserPoolId=USER_POOL_ID, Username=username, GroupName=ROL_DEMO)
+            logger.warning("Cuenta demo no estaba en el grupo demo: agregada")
+        if atributos.get("email") != email or atributos.get("email_verified") != "true":
+            cognito.admin_update_user_attributes(
+                UserPoolId=USER_POOL_ID, Username=username,
+                UserAttributes=[{"Name": "email", "Value": email}, {"Name": "email_verified", "Value": "true"}],
+            )
+            logger.warning("Cuenta demo con email alterado: restaurado")
+        password = os.environ.get("DEMO_PASSWORD") or ""
+        if password:
+            cognito.admin_set_user_password(UserPoolId=USER_POOL_ID, Username=username, Password=password, Permanent=True)
+    except Exception as e:
+        logger.error("No se pudo verificar la cuenta demo: %s", e)
+
+
 # ── Main handler ──
 
 def lambda_handler(event: dict, context) -> dict:
     # EventBridge scheduled event (no httpMethod)
     if "httpMethod" not in event:
+        _verificar_cuenta_demo()
         return _handle_cleanup()
 
     metodo    = event.get("httpMethod", "")

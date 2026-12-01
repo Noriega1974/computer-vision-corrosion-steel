@@ -15,6 +15,8 @@ Model selection (CDK context, all optional; defaults are the production state, U
 -c model_key=<prefix>/<file>   S3 key in the models bucket; the prefix must match model_type
 -c model_sha256=<hex>          optional integrity check after download
 -c plate_model_key=<placa/file>  plate separator (on by default); `none` or `off` disables it
+-c demo_email=<email>          verify this demo account in the daily job (api-usuarios env DEMO_EMAIL)
+-c demo_password=<password>    also reset its password there (DEMO_PASSWORD); never commit it
 -c plate_model_sha256=<hex>    defaults to the default separator's sha256; `none` skips the check
 Lambda memory is fixed at 3008 MB for both models so latency comparisons are fair.
 """
@@ -101,6 +103,10 @@ class CorriaComputeStack(Stack):
         if plate_sha256.lower() in _DISABLED:
             plate_sha256 = ""
 
+        # Optional demo account to verify daily; absent context means the env vars are not set.
+        demo_email = str(self.node.try_get_context("demo_email") or "").strip()
+        demo_password = str(self.node.try_get_context("demo_password") or "")
+
         # ── api-usuarios ──
         self.api_usuarios_fn = _lambda.Function(
             self,
@@ -119,6 +125,8 @@ class CorriaComputeStack(Stack):
                 "TABLA_BLOQUES": bloques_table.table_name,
                 "USER_POOL_ID": user_pool.user_pool_id,
                 "BUCKET_NAME": images_bucket.bucket_name,
+                **({"DEMO_EMAIL": demo_email} if demo_email else {}),
+                **({"DEMO_PASSWORD": demo_password} if demo_email and demo_password else {}),
             },
         )
         usuarios_table.grant_read_write_data(self.api_usuarios_fn)
@@ -166,6 +174,10 @@ class CorriaComputeStack(Stack):
                     "cognito-idp:AdminAddUserToGroup",
                     "cognito-idp:AdminRemoveUserFromGroup",
                     "cognito-idp:AdminUserGlobalSignOut",
+                    # Daily demo-account check (see _verificar_cuenta_demo).
+                    "cognito-idp:AdminGetUser",
+                    "cognito-idp:AdminListGroupsForUser",
+                    "cognito-idp:AdminUpdateUserAttributes",
                 ],
                 resources=[user_pool.user_pool_arn],
             )
