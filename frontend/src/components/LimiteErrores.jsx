@@ -1,4 +1,5 @@
 import React from 'react';
+import { esErrorDeCarga } from '../lib/erroresCarga';
 
 // Catches render errors inside a page so one broken screen never blanks the whole app:
 // the sidebar stays usable and the user gets a way to retry. AppLayout keys it by route,
@@ -26,20 +27,34 @@ export default class LimiteErrores extends React.Component {
     this.setState({ error: null });
   }
 
+  recargar() {
+    window.location.reload();
+  }
+
   render() {
-    if (!this.state.error) return this.props.children;
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    const versionNueva = esErrorDeCarga(error);
     return (
       <div role="alert" style={{
         maxWidth: 520, margin: '48px auto', padding: '20px 22px', borderRadius: 12,
         background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-primary)',
         fontFamily: 'var(--font-ui)',
       }}>
-        <h2 style={{ margin: '0 0 6px', fontSize: 'var(--text-lg)' }}>No pudimos mostrar esta página</h2>
+        <h2 style={{ margin: '0 0 6px', fontSize: 'var(--text-lg)' }}>
+          {versionNueva ? 'Hay una versión nueva de PixelRust' : 'No pudimos mostrar esta página'}
+        </h2>
         <p style={{ margin: '0 0 14px', color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
-          Ocurrió un error inesperado. Tus datos no se perdieron. Intenta de nuevo o vuelve al inicio.
+          {versionNueva
+            ? 'Actualizamos la aplicación mientras la tenías abierta. Recarga la página para continuar; tus datos no se perdieron.'
+            : 'Ocurrió un error inesperado. Tus datos no se perdieron. Intenta de nuevo o vuelve al inicio.'}
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn-accion btn-accion--ok" onClick={this.reintentar}>Reintentar</button>
+          {versionNueva ? (
+            <button type="button" className="btn-accion btn-accion--ok" onClick={this.recargar}>Recargar</button>
+          ) : (
+            <button type="button" className="btn-accion btn-accion--ok" onClick={this.reintentar}>Reintentar</button>
+          )}
           <a href="/dashboard" className="btn-accion btn-accion--plain">Ir al inicio</a>
         </div>
       </div>
