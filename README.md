@@ -157,4 +157,4 @@ Thanks to the Mechanical Engineering department for running the salt-fog tests a
 
 ## License
 
-License to be defined. <!-- TODO(owner): license -->
+Released under the [MIT License](LICENSE). You may use, modify and redistribute the code as long as the copyright notice is kept.
