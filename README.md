@@ -8,7 +8,7 @@ Undergraduate final project (Proyecto Final), Electronic Engineering program, De
 
 Original thesis title (Spanish): *Sistema de visión artificial para cuantificar corrosión superficial en acero galvanizado*.
 
-[Watch the video](https://youtu.be/s2XlFHYBuXA) | [Read the final report (Spanish, PDF)](docs/PixelRust_final_report_ES.pdf) | [Live web app](https://computer-vision-corrosion-steel.vercel.app) | [Try the read-only demo](#live-demo) | [Results](#results) | [Architecture](#architecture)
+[Watch the video](https://youtu.be/s2XlFHYBuXA) | [Read the final report (Spanish, PDF)](docs/PixelRust_final_report_ES.pdf) | [Institutional repository record](https://hdl.handle.net/10584/14577) | [Live web app](https://computer-vision-corrosion-steel.vercel.app) | [Try the read-only demo](#live-demo) | [Results](#results) | [Architecture](#architecture)
 
 **Try it:** open the [live web app](https://computer-vision-corrosion-steel.vercel.app) and press **Ver demo**, or sign in with `demo@example.com` / `PixelRustDemo2026` (read-only).
 
@@ -200,6 +200,7 @@ Ideas worth trying: other metals and coatings, outdoor exposure, field photos, c
 
 - [PixelRust project video](https://youtu.be/s2XlFHYBuXA) (about 2 minutes).
 - [Final report](docs/PixelRust_final_report_ES.pdf) (Spanish, 47 pages): problem, design, dataset, training, validation and costs in full detail.
+- Archived in the [Universidad del Norte Institutional Repository](https://hdl.handle.net/10584/14577) (collection: Proyectos finales Pregrado en Ingeniería Electrónica). Please cite the work with this identifier: https://hdl.handle.net/10584/14577
 
 ## Authors and acknowledgements
 
